@@ -2395,6 +2395,12 @@ function wire() {
     }
   });
 
+  // A live capture from the MYOblue sensor goes through the same upload path as
+  // a file, sampled at the device's 1 kHz.
+  MYOLIVE.init({
+    onCaptured: (file, built) => uploadFile(file, MYOBLUE.SAMPLE_RATE_HZ)
+  });
+
   $('#analyse-btn').addEventListener('click', analyse);
 
   $('#rate-input').addEventListener('change', () => {
