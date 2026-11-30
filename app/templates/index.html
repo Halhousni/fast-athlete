@@ -152,6 +152,16 @@
         <input type="file" id="file-input" accept=".csv,.txt,.mat,.CSV,.TXT,.MAT" hidden>
       </label>
 
+      <div class="card mt-16" id="sensor-card">
+        <strong>MYOblue sensor</strong>
+        <p class="meta" id="sensor-status">Checking for a sensor…</p>
+        <div class="btn-row mt-12">
+          <button class="btn grow" id="sensor-connect" type="button" hidden>Connect sensor</button>
+          <button class="btn btn--quiet grow" id="sensor-capture" type="button" disabled hidden>Start 30 s capture</button>
+        </div>
+        <p class="meta" id="sensor-note"></p>
+      </div>
+
       <div class="btn-row mt-12">
         <button class="btn btn--quiet grow" id="demo-btn" type="button">
           Try a sample recording
@@ -235,6 +245,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/vendor/musclemap.min.js"></script>
+<script src="/static/myoblue-decoder.js?v={{v}}"></script>
+<script src="/static/myoblue-capture.js?v={{v}}"></script>
+<script src="/static/myoblue-live.js?v={{v}}"></script>
 <script src="/static/app.js?v={{v}}"></script>
 </body>
 </html>
