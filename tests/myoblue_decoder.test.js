@@ -1,5 +1,5 @@
 // MYOblue decoder tests. Run from the repository root with:
-//   node --test tests/
+//   node --test
 'use strict';
 
 const test = require('node:test');

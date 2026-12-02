@@ -54,7 +54,8 @@ per channel. Before the fix it was 43.8 s, 4.9 to 6.7 s per channel.
    still be graded.
 3. The page is written for a fixed 30 s hold: "A 30-second hold shows whether
    this muscle tires early", "Start a check · 30 s", "analyses the first 30
-   seconds".
+   seconds". The sensor capture is built the same way: `myoblue-live.js` records
+   `SECONDS = 30` and `myoblue-capture.js` fills a 30 s buffer.
 
 ## 3. The method change
 
@@ -264,32 +265,33 @@ Small, and mostly copy:
 
 ## 7. Protocol
 
-Stage A, file. The app cannot say stop during the hold, because it only sees the
-file after the amplifier's own software has written it. So stage A shortens the
-protocol without interrupting anything: the athlete holds 15 s instead of 30,
-and the result reports where fatigue started. On the demo all eight channels
-give the same light at 15 s as at 30 s, and the score is within 5 points. A
-15 s default is the one number to change in the copy, and the 30 s hold stays
-available for anyone who wants the longer recording.
+Stage A, file. The athlete exports from the amplifier's own software and uploads
+the file. The app cannot say stop during a hold it never sees until the end, so
+stage A shortens the protocol without interrupting anything: the athlete holds
+15 s instead of 30, and the result reports where fatigue started. On the demo all
+eight channels give the same light at 15 s as at 30 s, and the score is within
+5 points. A 15 s default is the one number to change in the copy, and the 30 s
+hold stays available.
 
-Stage B, live. To say stop during the hold, samples have to arrive during the
-hold. Then the hold becomes variable, and the app can close it at 13 to 17 s on
-its own. Nothing in the browser can read the amplifier, so the dependency is a
-small watcher next to the amplifier that tails its live export and POSTs one
-second of samples at a time. Then:
+Stage B, live. The browser already reads the sensor. `myoblue-live.js` connects
+over Web Serial, `myoblue-capture.js` collects the bursts into a recording, and
+the finished capture is turned into a CSV and handed to the normal upload path.
+So the samples are already in the page during the hold, and nothing has to tail
+an amplifier's export from outside.
 
-- Each update transforms the buffer so far. 10 s of one channel is 0.66 s of
-  work, so a 1 s cadence holds for one channel at a time on this laptop, and
-  for two channels on the 4-core server with the transform at a lower voice
-  count.
-- The verdict curve and onset come from series arithmetic on that buffer, which
-  is free.
-- If a preview is wanted for eight channels at once, `transform_single` is the
-  cheap path and the aggregate stays the final verdict. The screen must say
-  which one produced the preview, because the name covers both.
+What is missing is that the capture is only looked at when it is finished. The
+capture object already exposes `length()`, `sensors()`, `done()` and `build()`,
+so a live mode is a loop that calls `build()` on the partial capture once a
+second and posts it, with the onset detector and the stopping rule answering on
+the growing buffer. One sensor at 1 kHz is about 2 kB per second, so the traffic
+is trivial, and the stopping rule decides when the athlete can let go while the
+Stop button stays as their override.
 
-Stage B is a separate release with a hardware dependency. It should not gate
-stage A.
+Two things this changes in the app's own constants. `myoblue-live.js` records a
+fixed `SECONDS = 30` and `myoblue-capture.js` aims for the same, so the 15 s
+default in stage A is one constant in each. And the capture already removes each
+channel's median before upload, because the raw values sit on a large offset,
+which is the same defect the file path has and does not fix.
 
 ## 8. Tests
 
