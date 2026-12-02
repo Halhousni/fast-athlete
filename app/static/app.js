@@ -434,12 +434,18 @@ function plotCard(results, nameOf, byColumn) {
     return plotChannel(r, nameOf, byColumn);
   }
 
+  let lastWidth = 0;
   function paint() {
+    const width = wrap.clientWidth;
+    // The stage is hidden while the result is assembled, so the first paint can
+    // find no width at all. Wait for the observer rather than draw at a guess.
+    if (!(width >= 120)) return;
+    lastWidth = width;
     const r = usable.find((x) => x.column === picked) || usable[0];
     const ch = channelFor(r);
     FastPlot.render(canvas, ch, {
       sample,
-      width: wrap.clientWidth,
+      width,
       dpr: Math.min(2, window.devicePixelRatio || 1),
       colours: fastPlotColours(r.status),
     });
@@ -452,7 +458,17 @@ function plotCard(results, nameOf, byColumn) {
     }
   }
 
-  plotPainters.add({ canvas, paint });
+  const entry = { canvas, paint };
+  plotPainters.add(entry);
+  // One mechanism for the first layout, a resize, a rotation and a theme change:
+  // repaint whenever the width the card actually has changes.
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      if (!wrap.isConnected) { ro.disconnect(); plotPainters.delete(entry); return; }
+      if (Math.abs(wrap.clientWidth - lastWidth) >= 1) paint();
+    });
+    ro.observe(wrap);
+  }
   requestAnimationFrame(paint);
 
   return {
