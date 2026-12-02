@@ -706,6 +706,53 @@ h3 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: v
 }
 .plane-wrap { position: relative; margin-top: 8px; }
 canvas.plane { width: 100%; height: auto; display: block; }
+
+/* ── where the fatigue started ─────────────────────────────────────────────
+   One channel, its plane, and the moment the hold began to tire. Spacing is the
+   app's scale. The plane is held back so the median-frequency line reads over
+   it; the verdict colour appears only on the caption and the bracket. */
+.plot-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
+.plot-head h3 { margin: 0; }
+.plot-head .dot { flex: none; }
+
+/* One line that scrolls sideways. Wrapping put eight chips in two or three rows
+   above the chart and pushed the caption down the screen. */
+.plot-chips {
+  display: flex; flex-wrap: nowrap; gap: 8px;
+  margin: 8px -16px 0; padding: 4px 16px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scrollbar-width: none;
+}
+.plot-chips::-webkit-scrollbar { display: none; }
+.plot-chip {
+  flex: none; scroll-snap-align: start;
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 12ch; min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  background: transparent; color: var(--text-2);
+  font: inherit; font-size: 13px; font-weight: 600; letter-spacing: .02em;
+  cursor: pointer; transition: border-color .15s ease-out, color .15s ease-out;
+}
+.plot-chip .dot { width: 8px; height: 8px; flex: none; }
+.plot-chip .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plot-chip:hover { border-color: var(--text-3); color: var(--text); }
+.plot-chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--accent-ink); }
+.plot-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.plot-wrap { margin-top: 12px; }
+.plot-canvas { display: block; width: 100%; }   /* the height is set by render() */
+.plot-caption { margin: 12px 0 0; font-size: 15px; line-height: 1.4; color: var(--text-2); }
+.plot-caption--green { color: var(--ok); font-weight: 600; }
+.plot-caption--amber { color: var(--warn); font-weight: 600; }
+.plot-caption--red { color: var(--bad); font-weight: 600; }
+.plot-disclosure { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+
+/* A muscle row is a control: it selects the plot, so it needs a key and a focus
+   ring like any other control. */
+.row--picks { cursor: pointer; border-radius: var(--radius); margin: 0 -8px; padding-left: 8px; padding-right: 8px; }
+.row--picks:hover { background: var(--raised); }
+.row--picks:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
 .plane-note { font-size: 12px; color: var(--text-3); margin-top: 6px; }
 
 /* provenance: what makes it read as an instrument, not a dashboard */

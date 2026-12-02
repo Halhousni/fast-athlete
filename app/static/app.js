@@ -354,6 +354,113 @@ const WORDS = { green: 'Low', amber: 'Medium', red: 'High', grey: 'None' };
 
 function statusRank(status) { return status in RESULTS_ORDER ? RESULTS_ORDER[status] : 4; }
 
+// ── results: where the fatigue started ─────────────────────────────────────
+// One channel at a time. The chips pick it on a wide screen, a row picks it on
+// any screen. Nothing is drawn when no channel has a plane worth drawing, which
+// is the honest answer for a recording the engine could not read.
+const plotPainters = new Set();
+function repaintPlots() {
+  for (const entry of [...plotPainters]) {
+    if (!entry.canvas.isConnected) { plotPainters.delete(entry); continue; }
+    entry.paint();
+  }
+}
+window.addEventListener('resize', repaintPlots);
+// The plane is drawn from the theme's tokens, so a theme change has to repaint.
+new MutationObserver(repaintPlots).observe(document.documentElement,
+  { attributes: true, attributeFilter: ['data-theme'] });
+
+// The app has a light theme, so the plane is drawn from the tokens rather than a
+// fixed dark ramp. zoneToken() is the existing status-to-token map.
+function fastPlotColours(status) {
+  const css = getComputedStyle(document.documentElement);
+  const get = (name) => css.getPropertyValue(name).trim() || '#888888';
+  return {
+    surface: get('--surface'), text: get('--text'),
+    text2: get('--text-2'), text3: get('--text-3'),
+    line: get('--line'), verdict: get(zoneToken(status)),
+  };
+}
+
+function plotChannel(r, nameOf, byColumn) {
+  const meta = (byColumn && byColumn.get(r.column)) || {};
+  return Object.assign({}, r.strip, {
+    id: nameOf(r), name: meta.name || nameOf(r),
+    status: r.status, tip: r.tip || '',
+    mdf_start: r.mdf_start, mdf_end: r.mdf_end,
+  });
+}
+
+function plotCard(results, nameOf, byColumn) {
+  if (!window.FastPlot) return null;
+  // A grey result carries a strip too, so asking readState is the only correct
+  // test: drawing a plane for a muscle that could not be read invents evidence.
+  const usable = results.filter((r) => r.strip && FastPlot.readState(plotChannel(r, nameOf, byColumn)).draw);
+  if (!usable.length) return null;
+  const sample = !!(state.analysis && state.analysis.sample);
+  let picked = usable[0].column;
+
+  const dot = el('span', { class: `dot dot--${usable[0].status}` });
+  const canvas = el('canvas', { class: 'plot-canvas', role: 'img' });
+  const caption = el('p', { class: 'plot-caption' });
+  const chips = el('div', { class: 'plot-chips', role: 'group', 'aria-label': 'Muscle' });
+  const wrap = el('div', { class: 'plot-wrap' }, canvas);
+
+  const node = el('div', { class: 'card plot-card' },
+    el('div', { class: 'plot-head' },
+      el('h3', { text: 'Where the fatigue started' }), dot),
+    usable.length > 1 ? chips : null,
+    wrap, caption,
+    el('p', { class: 'plot-disclosure', text: "Stronger colour means more signal at that frequency. The line is the muscle's median frequency." }));
+
+  if (usable.length > 1) {
+    for (const r of usable) {
+      const chip = el('button', { class: 'plot-chip', type: 'button', 'data-column': r.column, 'aria-pressed': 'false' },
+        el('span', { class: `dot dot--${r.status}` }),
+        el('span', { class: 'lbl', text: nameOf(r) }));
+      chip.addEventListener('click', () => { picked = r.column; paint(); });
+      chips.append(chip);
+    }
+  }
+
+  function channelFor(r) {
+    return plotChannel(r, nameOf, byColumn);
+  }
+
+  function paint() {
+    const r = usable.find((x) => x.column === picked) || usable[0];
+    const ch = channelFor(r);
+    FastPlot.render(canvas, ch, {
+      sample,
+      width: wrap.clientWidth,
+      dpr: Math.min(2, window.devicePixelRatio || 1),
+      colours: fastPlotColours(r.status),
+    });
+    const cap = FastPlot.caption(ch, { sample });
+    caption.textContent = cap.text;
+    caption.className = 'plot-caption' + (cap.tone ? ` plot-caption--${cap.tone}` : '');
+    dot.className = `dot dot--${r.status}`;
+    for (const chip of chips.children) {
+      chip.setAttribute('aria-pressed', String(chip.dataset.column === r.column));
+    }
+  }
+
+  plotPainters.add({ canvas, paint });
+  requestAnimationFrame(paint);
+
+  return {
+    node,
+    canSelect(column) { return usable.some((r) => r.column === column); },
+    // A row in "Muscle by muscle" selects the channel it describes.
+    select(column) {
+      if (!usable.some((r) => r.column === column)) return false;
+      picked = column;
+      paint();
+      return true;
+    },
+  };
+}
+
 function renderResults() {
   const box = clear($('#stage-results'));
   const data = state.analysis;
@@ -394,13 +501,15 @@ function renderResults() {
       { green: 'low', amber: 'medium', red: 'high' }[key]));
   }
   box.append(el('div', { class: 'verdict' }, title, lede, countsBox));
+  const plot = plotCard(results, nameOf, byColumn);
+  if (plot) box.append(plot.node);
   box.append(planeCard(results, 'Where each muscle moved'));
 
   // rows
   const rows = el('div', { class: 'rows' });
   for (const r of results) {
     const meta = byColumn.get(r.column) || {};
-    rows.append(el('div', { class: 'row' },
+    const row = el('div', { class: 'row' },
       el('span', { class: `dot dot--${r.status}` }),
       el('div', { class: 'name' },
         el('strong', { text: meta.id && meta.recognised ? `${meta.id} · ${meta.name}` : r.id }),
@@ -408,7 +517,23 @@ function renderResults() {
         el('span', { text: r.delta_mdf === undefined ? (r.tip || '')
           : `MDF ${signed(r.delta_mdf)}% · RMS ${signed(r.delta_rms)}%` })),
       el('span', { class: `score score--${r.status}`, text: r.status === 'grey' ? '—' : String(r.score) }),
-      el('span', { class: 'word', text: WORDS[r.status] || '' })));
+      el('span', { class: 'word', text: WORDS[r.status] || '' }));
+    // Tapping a muscle shows its plot, the same way the chips do.
+    if (plot && plot.canSelect(r.column)) {
+      row.classList.add('row--picks');
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      const choose = () => {
+        plot.select(r.column);
+        const card = $('#stage-results .plot-card');
+        if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      };
+      row.addEventListener('click', choose);
+      row.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); }
+      });
+    }
+    rows.append(row);
   }
   box.append(el('div', { class: 'card' }, el('h2', { text: 'Muscle by muscle' }), rows));
 
