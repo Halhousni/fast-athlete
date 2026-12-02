@@ -116,27 +116,46 @@ def _band_power(sig: np.ndarray, fs: float, centre: float,
     sst, freqs = wsstpy.wsst(band, fs=rate, wavelet=WAVELET,
                              voices_per_octave=FA_VOICES, extend_signal=True)
     power = np.abs(sst) ** 2
-    if power.shape[1] != frames:
-        # A decimated band has fewer frames than the recording. Put them back on
-        # the recording's time base so every band describes the same instants.
-        t_out = np.linspace(0.0, 1.0, frames)
-        t_in = np.linspace(0.0, 1.0, power.shape[1])
-        power = np.stack([np.interp(t_out, t_in, row) for row in power])
-
-    # Linear scatter onto the shared grid; rows outside the band are dropped.
     inside = (freqs >= f1) & (freqs <= f2)
     if inside.sum() < 2:
         return None
     fb = freqs[inside]
     pb = power[inside]
-    out = np.zeros((len(grid), pb.shape[1]))
+    # A band is transformed at its own rate, and the transform returns about five
+    # times more power per unit of signal variance at 20 Hz than at 2 Hz, so bands
+    # cannot be summed as they come. Scaling each band to the power its own filter
+    # passed makes the aggregate flat on a signal with a flat spectrum, which is
+    # what the sum of band powers is supposed to be. The scale is one number per
+    # band, taken from the recording itself, so the shape of change inside a band
+    # is untouched.
+    passed = float(np.mean(band ** 2))
+    carried = float(np.mean(pb.sum(axis=0)))
+    if passed > 0 and carried > 0:
+        pb = pb * (passed / carried)
+    if pb.shape[1] != frames:
+        # A decimated band has fewer frames than the recording. Put them back on
+        # the recording's time base so every band describes the same instants.
+        t_out = np.linspace(0.0, 1.0, frames)
+        t_in = np.linspace(0.0, 1.0, pb.shape[1])
+        pb = np.stack([np.interp(t_out, t_in, row) for row in pb])
+
+    # Linear scatter onto the shared grid; rows outside the band are dropped.
+    #
+    # The row spacing is 2^(1/16) of the frequency, finer than the 0.5 Hz grid at
+    # the bottom of the band, so a low band puts many rows into one grid cell: the
+    # 1-3 Hz band puts 32 rows into 7 cells. Writing `out[cell] += row` keeps only
+    # the last row that lands in each cell, and a low band then loses about four
+    # fifths of its power, which tilts the whole plane upward with frequency. A
+    # scatter matrix adds every row into its cell instead, so the sum is exact.
     upper = np.clip(np.searchsorted(grid, fb), 1, len(grid) - 1)
     lower = upper - 1
     span = grid[upper] - grid[lower]
     weight = np.clip((fb - grid[lower]) / np.where(span == 0, 1, span), 0.0, 1.0)
-    out[lower] += pb * (1.0 - weight)[:, None]
-    out[upper] += pb * weight[:, None]
-    return out
+    scatter = np.zeros((len(grid), len(fb)))
+    columns = np.arange(len(fb))
+    scatter[lower, columns] += 1.0 - weight
+    scatter[upper, columns] += weight
+    return scatter @ pb
 
 
 def transform_fa(sig: np.ndarray, fs: float) -> tuple[np.ndarray, np.ndarray]:

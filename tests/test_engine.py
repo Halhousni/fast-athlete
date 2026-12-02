@@ -169,6 +169,27 @@ def test_a_steep_slowdown_is_red():
     assert result['score'] < 40
 
 
+def test_the_aggregate_stays_flat_on_a_flat_spectrum():
+    """Bands must be summed with comparable scale, and nothing may be dropped.
+
+    Two defects made the aggregate read high on a flat spectrum: each band's
+    transform returns a different power for the same input variance, and writing
+    the scattered rows with `out[cell] += row` kept only one of the rows that
+    landed in a cell, which cost a low band about four fifths of its power. A
+    flat spectrum must stay flat, so the aggregate's median frequency and one
+    transform's over the same band have to agree.
+    """
+    rng = np.random.default_rng(3)
+    sig = rng.standard_normal(int(30 * 200))
+    aggregate, grid = engine.transform_fa(sig, 200.0)
+    single, freqs = engine.transform_single(sig, 200.0)
+    band = (freqs >= engine.BAND_LOW) & (freqs <= engine.BAND_HIGH)
+    one = float(np.nanmedian(engine.median_frequency_series(single[band], freqs[band], 200.0)))
+    many = float(np.nanmedian(engine.median_frequency_series(aggregate, grid, 200.0)))
+    assert one == pytest.approx(18.0, abs=2.0), f'the reference itself moved: {one}'
+    assert many == pytest.approx(one, abs=1.5), f'aggregate {many} Hz, single {one} Hz'
+
+
 def test_the_bundled_demo_gives_the_designed_verdict():
     """The demo was built with a known amount of fatigue in four muscles."""
     import ingest

@@ -23,8 +23,12 @@ more motor units firing.
 2. **Filter and aggregate.** The channel is split into 34 overlapping bands
    between 1 and 35 Hz. Each band gets its own synchrosqueezed transform, at
    eight times its own top edge, so a 1 to 3 Hz band is transformed at 24 Hz and
-   a 30 Hz band at 240 Hz. The band powers are summed back onto one 0.5 Hz grid.
-   Bands run in parallel.
+   a 30 Hz band at 240 Hz. Each band is scaled to the power its own filter
+   passed, because the transform returns a different power for the same input
+   from one band to the next, and the band powers are summed back onto one
+   0.5 Hz grid. Every wavelet row is added into its grid cell rather than
+   overwriting it, since a narrow band puts many rows into one cell. Bands run
+   in parallel.
 3. **Mask.** Time and frequency points below 0.9 times the mean power of the
    plane are zeroed, which removes the noise floor before any frequency statistic
    is computed.
