@@ -214,3 +214,63 @@ def test_the_bundled_demo_gives_the_designed_verdict():
     for muscle in ('BF', 'GM'):
         assert got[muscle]['delta_mdf'] < -5
         assert got[muscle]['delta_rms'] > 10
+    # The four fresh muscles never cross, and the four fatigued ones do, before
+    # the hold ends with room to spare.
+    for muscle in ('VL', 'VM', 'RF', 'TA'):
+        assert got[muscle]['strip']['onset_s'] is None, muscle
+    for muscle in ('BF', 'ST', 'GM', 'GL'):
+        onset = got[muscle]['strip']['onset_s']
+        assert onset is not None and 5.0 <= onset <= 14.0, (muscle, onset)
+        assert got[muscle]['strip']['confirmed_s'] > onset
+
+
+def test_the_strip_carries_what_the_plot_needs():
+    """Baseline and one amplitude value per column, on the plane's own columns."""
+    sig = np.random.default_rng(11).standard_normal(20000) * 0.2
+    result = engine.analyse_channel(sig, 1000.0, 'VL')
+    strip = result['strip']
+    assert strip['baseline_s'] == engine.REFERENCE_S
+    assert len(strip['rms']) == strip['cols']
+    assert all(v > 0 for v in strip['rms'])
+    assert len(strip['mdf']) == strip['cols']
+    assert strip['stop_s'] is None, 'a file recording has no stop time'
+
+
+def test_the_amplitude_series_follows_the_signal():
+    """A recording that doubles halfway must show it in the strip's rms."""
+    rng = np.random.default_rng(3)
+    quiet = rng.standard_normal(10000) * 0.1
+    loud = rng.standard_normal(10000) * 0.3
+    result = engine.analyse_channel(np.concatenate([quiet, loud]), 1000.0, 'VL')
+    rms = result['strip']['rms']
+    early = float(np.mean(rms[:5]))
+    late = float(np.mean(rms[-5:]))
+    assert late > 2.0 * early, f'early {early:.3f} late {late:.3f}'
+
+
+def test_onset_reports_the_window_where_fatigue_starts():
+    """Flat, then a step at 10 s: the detector must land on the step, not later."""
+    t = np.arange(60) * engine.EPOCH_S
+    mdf = np.where(t >= 10.0, 18.0, 20.0)        # a 10 % fall
+    rms = np.where(t >= 10.0, 1.2, 1.0)          # and a 20 % rise
+    out = engine.onset_series(mdf, rms)
+    assert out['onset_s'] is not None
+    assert abs(out['onset_s'] - 10.0) <= 1.5, out
+    assert out['confirmed_s'] > out['onset_s']
+
+
+def test_onset_is_silent_when_only_one_measure_moves():
+    """The method reads fatigue from the pair, so half the evidence is not enough."""
+    n = 60
+    mdf = np.where(np.arange(n) >= 20, 18.0, 20.0)   # frequency falls
+    flat_rms = np.full(n, 1.0)                       # amplitude unchanged
+    assert engine.onset_series(mdf, flat_rms)['onset_s'] is None
+    steady_mdf = np.full(n, 20.0)
+    rising = np.where(np.arange(n) >= 20, 1.3, 1.0)  # amplitude alone
+    assert engine.onset_series(steady_mdf, rising)['onset_s'] is None
+
+
+def test_onset_bails_out_on_a_series_too_short_to_judge():
+    """A hold shorter than baseline plus two windows cannot have an onset."""
+    out = engine.onset_series(np.full(6, 20.0), np.full(6, 1.0))
+    assert out == {'onset_s': None, 'confirmed_s': None}

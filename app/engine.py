@@ -271,6 +271,14 @@ REFERENCE_S = 5.0
 RMS_LIMIT_PCT = 10.0
 MDF_LIMIT_PCT = 5.0
 
+# The running test that replaces "compare the two ends". Short baseline, so a
+# hold of 15 s is still mostly hold rather than reference.
+ONSET_BASE_S = 2.5
+ONSET_WINDOW_S = 2.0
+ONSET_MDF_LIMIT_PCT = -5.0
+ONSET_RMS_LIMIT_PCT = 10.0
+ONSET_CONFIRM = 2
+
 LEVEL_TIPS = {
     'low': 'Fatigue is not detectable in this recording',
     'medium': 'Some fatigue: the spectrum fell and the amplitude rose',
@@ -320,6 +328,52 @@ def _slope(values: np.ndarray, fs: float) -> float:
     t = np.arange(len(values)) * EPOCH_S
     pct = values / values[0] * 100.0
     return float(np.polyfit(t, pct, 1)[0])
+
+
+def onset_series(mdf: np.ndarray, rms: np.ndarray) -> dict:
+    """Where in the hold the muscle first passed both limits and stayed past.
+
+    A 2 s window, ending one epoch at a time, judged against the median of the
+    first 2.5 s. Both measures must pass, because the method reads fatigue from
+    the pair. Two consecutive windows must pass, so a single noisy epoch cannot
+    fire it.
+
+    `onset_s` is the end of the first passing window and `confirmed_s` the end of
+    the second. None means the pair never both moved, which is a result in its
+    own right, not a failure.
+    """
+    empty = dict(onset_s=None, confirmed_s=None)
+    mdf = np.asarray(mdf, dtype=float)
+    rms = np.asarray(rms, dtype=float)
+    n = min(len(mdf), len(rms))
+    if n < 2:
+        return empty
+    mdf, rms = mdf[:n], rms[:n]
+    base = int(round(ONSET_BASE_S / EPOCH_S))
+    win = int(round(ONSET_WINDOW_S / EPOCH_S))
+    if n < base + win + ONSET_CONFIRM - 1:
+        return empty
+
+    def med(values):
+        values = values[np.isfinite(values)]
+        return float(np.median(values)) if values.size else float('nan')
+
+    mdf0, rms0 = med(mdf[:base]), med(rms[:base])
+    if not (np.isfinite(mdf0) and np.isfinite(rms0)) or mdf0 <= 0 or rms0 <= 0:
+        return empty
+
+    streak = 0
+    for end in range(base + win, n + 1):
+        dm = (med(mdf[end - win:end]) - mdf0) / mdf0 * 100.0
+        dr = (med(rms[end - win:end]) - rms0) / rms0 * 100.0
+        passed = (dm <= ONSET_MDF_LIMIT_PCT and dr >= ONSET_RMS_LIMIT_PCT)
+        streak = streak + 1 if passed else 0
+        if streak >= ONSET_CONFIRM:
+            # end is one past the last epoch in the window, so the window
+            # finished at end * EPOCH_S and the one before at (end-1) * EPOCH_S.
+            return dict(onset_s=round((end - 1) * EPOCH_S, 2),
+                        confirmed_s=round(end * EPOCH_S, 2))
+    return empty
 
 
 def fatiguability(sig: np.ndarray, Tx: np.ndarray, freqs: np.ndarray,
@@ -382,6 +436,7 @@ def fatiguability(sig: np.ndarray, Tx: np.ndarray, freqs: np.ndarray,
     k_rms = _slope(rms[ok], fs)
     k_mdf = _slope(mdf[ok], fs)
     consistent = ((k_rms > 0) == (delta_rms > 0)) and ((k_mdf < 0) == (delta_mdf < 0))
+    when = onset_series(mdf, rms)
 
     return dict(level=level, status=status, score=score, r=round(r, 2),
                 mdf_start=round(mdf0, 1), mdf_end=round(mdf1, 1),
@@ -389,6 +444,7 @@ def fatiguability(sig: np.ndarray, Tx: np.ndarray, freqs: np.ndarray,
                 delta_mdf=round(delta_mdf, 1), delta_rms=round(delta_rms, 1),
                 k_mdf=round(k_mdf, 3), k_rms=round(k_rms, 3),
                 consistent=bool(consistent),
+                onset_s=when['onset_s'], confirmed_s=when['confirmed_s'],
                 tip=LEVEL_TIPS['high' if level == 'high' and consistent else level])
 
 
@@ -437,11 +493,23 @@ STRIP_FLOOR_DB = -40.0
 
 
 def strip_payload(power: np.ndarray, freqs: np.ndarray, seconds: float,
-                  cols: int = STRIP_COLS, rows: int = STRIP_ROWS) -> dict:
-    """The plane as the home screen draws it: 120 x 68, 0-255, plus the MDF trace.
+                  cols: int = STRIP_COLS, rows: int = STRIP_ROWS,
+                  rms: np.ndarray | None = None,
+                  baseline_s: float | None = None,
+                  onset_s: float | None = None,
+                  confirmed_s: float | None = None,
+                  stop_s: float | None = None) -> dict:
+    """The plane as the screens draw it: 120 x 68, 0-255, plus the MDF trace.
 
     The client only needs a small grid and one line, so the plane is reduced here
-    rather than shipped whole.
+    rather than shipped whole. The plot on the result screen also needs the
+    amplitude beside the trace and the window the verdict compares against, so
+    `rms` is reduced onto the same 120 columns through the same block edges as the
+    power. Passing it here rather than resampling in the client means the two
+    series cannot drift apart.
+
+    `stop_s` is None for a recording that ran to its own end, since only a live
+    hold can stop early.
     """
     power = np.asarray(power, dtype=float)
     if power.ndim != 2 or power.size == 0:
@@ -481,8 +549,28 @@ def strip_payload(power: np.ndarray, freqs: np.ndarray, seconds: float,
     return {'cols': int(block.shape[1]), 'rows': int(rows),
             'f0': float(freqs[0]), 'f1': float(f_hi_edges[-1]),
             'seconds': round(float(seconds), 1), 'mdf': mdf,
+            'rms': _reduce_series(rms, t_idx),
+            'baseline_s': None if baseline_s is None else round(float(baseline_s), 2),
+            'onset_s': None if onset_s is None else round(float(onset_s), 2),
+            'confirmed_s': None if confirmed_s is None else round(float(confirmed_s), 2),
+            'stop_s': None if stop_s is None else round(float(stop_s), 2),
             'grid': base64.b64encode(
                 (value * 255).astype(np.uint8).tobytes()).decode()}
+
+
+def _reduce_series(series, t_idx) -> list[float] | None:
+    """One value per column for a series on the plane's own time base."""
+    if series is None:
+        return None
+    values = np.asarray(series, dtype=float)
+    if values.size < 2:
+        return None
+    n_frames = int(t_idx[-1])
+    if values.size != n_frames:
+        values = np.interp(np.linspace(0.0, 1.0, n_frames),
+                           np.linspace(0.0, 1.0, values.size), values)
+    reduced = np.add.reduceat(values, t_idx[:-1]) / np.diff(t_idx)
+    return [round(float(v), 6) for v in np.nan_to_num(reduced, nan=0.0)]
 
 
 def analyse_channel(sig: np.ndarray, fs: float, muscle_id: str) -> dict:
@@ -509,11 +597,18 @@ def analyse_channel(sig: np.ndarray, fs: float, muscle_id: str) -> dict:
             result['score'] = fatigue['score']
             result['tip'] = fatigue['tip']
         for key in ('level', 'r', 'mdf_start', 'mdf_end', 'rms_start', 'rms_end',
-                    'delta_mdf', 'delta_rms', 'k_mdf', 'k_rms', 'consistent'):
+                    'delta_mdf', 'delta_rms', 'k_mdf', 'k_rms', 'consistent',
+                    'onset_s', 'confirmed_s'):
             if key in fatigue:
                 result[key] = fatigue[key]
     result['analysed_seconds'] = round(len(cut) / fs, 1)
-    result['strip'] = strip_payload(Tx, freqs, len(resampled) / true_fs)
+    result['strip'] = strip_payload(
+        Tx, freqs, len(resampled) / true_fs,
+        rms=rms_series(resampled, true_fs),
+        baseline_s=REFERENCE_S,
+        onset_s=result.get('onset_s'),
+        confirmed_s=result.get('confirmed_s'),
+        stop_s=None)
     return result
 
 

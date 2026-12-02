@@ -85,15 +85,23 @@ already produces:
 - Output: `onset_s`, the first instant the pair passed, and `confirmed_s`, the
   instant the app could first have acted on it.
 
-Measured on the demo, per channel, against the verdict the app gives today:
+Measured on the demo by the code in `app/engine.py`, per channel, against the
+verdict the app gives today. The detector runs on the epoch series the verdict
+uses, so a marker can sit half an epoch away from the 0.25 s trace the plot
+draws. That is under two pixels at any phone width.
 
-| channel | verdict over 30 s | score | first confirmed crossing |
-|---|---|---|---|
-| GM | rest | 0 | 7.5 s |
-| GL | rest | 0 | 8.0 s |
-| BF | go easy | 54 | 12.0 s |
-| ST | go easy | 43 | 12.0 s |
-| VL, VM, RF, TA | ready | 99-100 | never |
+| channel | verdict over 30 s | score | onset_s | confirmed_s |
+|---|---|---|---|---|
+| GM | rest | 0 | 7.0 s | 7.5 s |
+| GL | rest | 0 | 7.5 s | 8.0 s |
+| BF | go easy | 54 | 11.5 s | 12.0 s |
+| ST | go easy | 44 | 11.5 s | 12.0 s |
+| VL, VM, RF, TA | ready | 99-100 | never | never |
+
+`onset_s` is the end of the first passing window and `confirmed_s` the end of the
+second, one step apart, so the bracket the plot draws is half a second wide and
+sits where the line visibly leaves the baseline. The floor is 5.0 s, since a
+2.5 s baseline and two 2 s windows cannot finish sooner.
 
 On synthetic signals with a known onset, the same detector:
 
