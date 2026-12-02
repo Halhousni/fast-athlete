@@ -359,11 +359,18 @@ function statusRank(status) { return status in RESULTS_ORDER ? RESULTS_ORDER[sta
 // any screen. Nothing is drawn when no channel has a plane worth drawing, which
 // is the honest answer for a recording the engine could not read.
 const plotPainters = new Set();
+let repaintQueued = 0;
 function repaintPlots() {
-  for (const entry of [...plotPainters]) {
-    if (!entry.canvas.isConnected) { plotPainters.delete(entry); continue; }
-    entry.paint();
-  }
+  // Paint on the next frame, not now: during a resize the element still reports
+  // its old width, and a canvas drawn for the old width is stretched by the CSS.
+  if (repaintQueued) cancelAnimationFrame(repaintQueued);
+  repaintQueued = requestAnimationFrame(() => {
+    repaintQueued = 0;
+    for (const entry of [...plotPainters]) {
+      if (!entry.canvas.isConnected) { plotPainters.delete(entry); continue; }
+      entry.paint();
+    }
+  });
 }
 window.addEventListener('resize', repaintPlots);
 // The plane is drawn from the theme's tokens, so a theme change has to repaint.
