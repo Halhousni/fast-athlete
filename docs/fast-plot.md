@@ -62,7 +62,7 @@ Six layers, drawn in this order.
    with the existing 7 column median. It is the one line the athlete reads, and
    it must be the same series the verdict came from, not a second calculation.
 4. **The onset bracket.** A vertical band from `onset_s` to `confirmed_s`, not a
-   hairline. The crossing is detected at 7.5 s and confirmed at 8.5 s on the
+   hairline. The crossing is detected at 7.5 s and confirmed at 8.0 s on the
    demo, and a 1 px line would claim a precision the detector does not have. The
    label sits under the axis at the bracket, nudged left when the bracket is near
    the right edge so it cannot run off the canvas.
@@ -123,15 +123,46 @@ a separate flag.
 - Caption, no onset: "Steady through the hold. The line does not fall."
 - Caption, onset: "Started tiring 8 s in."
 - Caption, stopped: "Started tiring 8 s in. Stopped at 13 s."
-- Axis word: "Hz" once, in the caption, never on the axis.
+- Axis word: "Hz" once, in the disclosure, never on the axis. The time labels
+  keep their "s" on the last one only, because 0, 10 and 20 are clear on a
+  seconds axis and 30 s says where the recording ends.
 - Accessibility label, set on every render:
   "Calf signal over 30 seconds. Median frequency fell from 19 to 11 hertz. Fatigue
   started 8 seconds in. Rest."
-- Disclosure line, under the chart: "Brighter means more signal at that
-  frequency. The line is the muscle's median frequency."
+- Disclosure line, under the chart: "Stronger colour means more signal at that
+  frequency. The line is the muscle's median frequency." It says stronger, not
+  brighter, because the light theme draws more signal darker.
 
 No word from the method on the chart itself. No "spectrogram", no "MDF", no
 "centroid", no "band".
+
+## The mockup, and what drawing it changed
+
+`docs/fast-plot-mock.html` is the design drawn in plain HTML against the real
+demo recording, with the detector from `docs/short-hold.md` applied to it. Open it
+in a browser, flip the muscle chips and the three state buttons, and argue with
+it before any of this reaches `app.js`.
+
+Building it changed four things here:
+
+- **Onset is defined against the window, not the instant.** `onset_s` is the end
+  of the first passing window and `confirmed_s` the end of the second, half a
+  second apart. The demo measures GM 7.5 s, GL 7.5 s, BF 11.5 s, ST 11.5 s, and
+  the floor is 5.0 s. The first draft said 5.5 s, which the arithmetic does not
+  support at a 0.5 s step.
+- **The plane must sit behind the trace.** On a broadband plane at full
+  brightness the median-frequency line disappears into the ink. The mockup holds
+  the plane at 0.62 opacity and strokes the trace twice, 5 px of near-black under
+  1.6 px of paper. Without that, the one line the athlete is meant to read is the
+  least legible thing on the card.
+- **The demo cannot judge the plane.** Four synthetic tones fill 8 % of the grid,
+  so it reads as stripes no matter what floor is used; a deeper floor changes
+  nothing. Real broadband sEMG fills about 45 %. The mockup therefore carries a
+  ninth chip, an illustrative synthetic EMG labelled as such, so the card can be
+  judged on something shaped like the data it will meet.
+- **The transform has edge artefacts.** The first and last half second of the
+  plane carry a bright smear. Either crop them or fade them; the mockup leaves
+  them visible so the choice is yours.
 
 ## What not to draw
 
