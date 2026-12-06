@@ -73,7 +73,9 @@ never guesses.
 
 A MYOblue sensor plugs into USB and appears in Chrome or Edge as a serial port;
 the check screen connects to it over the Web Serial API, so the page has to be
-served over https or from localhost. Firefox and Safari cannot do this.
+served over https or from localhost. Any browser that exposes Web Serial can
+connect it: Chrome and Edge, and Firefox builds that ship the same API (Firefox
+153 does). The card says so when the API is missing rather than failing quietly.
 
 While the port is open the card shows what the muscle is doing: a three-second
 trace, the root mean square of the last part of it, the peak-to-peak swing, the

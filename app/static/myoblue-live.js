@@ -13,7 +13,7 @@
  *    CSV file and handed to the normal upload path, so the rest of the app
  *    (channel matching, the analysis) is unchanged.
  *
- * Needs Chrome or Edge on a secure connection (https, or localhost).
+ * Needs a browser with Web Serial, on https or localhost.
  * Depends on myoblue-decoder.js, myoblue-scope.js and myoblue-capture.js.
  */
 (function (root) {
@@ -476,7 +476,8 @@
     }
 
     if (!supported()) {
-      setStatus('Connecting a sensor needs Chrome or Edge on a secure connection (https).');
+      setStatus('This browser has no Web Serial API. Chrome, Edge or a Firefox ' +
+        'build with Web Serial can connect a sensor, over https or on localhost.');
       if (els.connect) els.connect.hidden = true;
       if (els.capture) els.capture.hidden = true;
       if (els.live) els.live.hidden = true;
