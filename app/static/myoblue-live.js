@@ -109,13 +109,20 @@
       while (port.readable && state.port === port) {
         var reader = port.readable.getReader();
         state.reader = reader;
-        while (true) {
-          var result = await reader.read();
-          if (result.done) break;
-          if (result.value && result.value.length) handleBytes(result.value);
+        try {
+          while (true) {
+            var result = await reader.read();
+            if (result.done) break;
+            if (result.value && result.value.length) handleBytes(result.value);
+          }
+        } catch (error) {
+          // A buffer overrun, framing or parity error leaves port.readable in
+          // place: release the lock so the loop can take a new reader. A lost
+          // device sets readable to null and ends the loop.
+        } finally {
+          try { reader.releaseLock(); } catch (e) { /* already released */ }
+          if (state.reader === reader) state.reader = null;
         }
-        reader.releaseLock();
-        state.reader = null;
       }
     } catch (error) {
       // A read error means the port went away. The teardown below handles it.
@@ -158,14 +165,18 @@
     var wasRecording = state.recording;
     state.recording = false;
     state.capture = null;
-    if (state.reader) {
-      state.reader.cancel().catch(function () { /* already closed */ });
-      state.reader = null;
-    }
+    var reader = state.reader;
+    state.reader = null;
     var port = state.port;
     state.port = null;
     state.open = false;
-    if (port) port.close().catch(function () { /* already gone */ });
+    // The port can only close once the reader has let go of its stream.
+    var released = reader ? reader.cancel().catch(function () { /* already closed */ })
+                          : Promise.resolve();
+    if (port) {
+      released.then(function () { return port.close(); })
+        .catch(function () { /* already gone */ });
+    }
     stopTimer();
     setStatus(message);
     setNote(wasRecording ? 'The capture was discarded because the sensor was disconnected.' : '');

@@ -92,3 +92,13 @@ test('an empty capture gives no channels and an empty CSV', () => {
   assert.equal(cap.build().channels.length, 0);
   assert.equal(CAP.toCsv([]), '');
 });
+
+test('a phantom sensor from one corrupted burst does not stall the capture', () => {
+  const cap = CAP.createCapture({ seconds: 5 });
+  const burst = (sensor) => ({ sensor, lost: 0, samples: Array.from({ length: 119 }, (_, i) => i) });
+  for (let i = 0; i < 50; i++) cap.add(burst(1));
+  cap.add(burst(5));
+  assert.equal(cap.done(), true);
+  assert.deepEqual(cap.sensors(), [1]);
+  assert.equal(cap.length(), 50 * 119);
+});

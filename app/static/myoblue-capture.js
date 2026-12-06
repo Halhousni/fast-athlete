@@ -37,20 +37,31 @@
       for (var i = 0; i < frame.samples.length; i++) arr.push(frame.samples[i]);
     }
 
+    // Sensors that are really sending. A corrupted burst can carry a valid-looking
+    // sensor id and open a series of one burst; counting it would hold the minimum
+    // length at 0.1 s and the capture could never finish. A sensor counts once it
+    // has at least half the samples of the longest series.
+    function live() {
+      var keys = Object.keys(series);
+      var longest = 0;
+      for (var i = 0; i < keys.length; i++) longest = Math.max(longest, series[keys[i]].length);
+      return keys.filter(function (k) { return series[k].length * 2 >= longest; });
+    }
+
     // Samples every sensor has, which is the length the recording can use.
     function length() {
       var min = Infinity;
-      var keys = Object.keys(series);
+      var keys = live();
       for (var i = 0; i < keys.length; i++) min = Math.min(min, series[keys[i]].length);
       return keys.length && isFinite(min) ? min : 0;
     }
 
     function sensors() {
-      return Object.keys(series).map(Number).sort(function (a, b) { return a - b; });
+      return live().map(Number).sort(function (a, b) { return a - b; });
     }
 
     function done() {
-      var keys = Object.keys(series);
+      var keys = live();
       if (!keys.length) return false;
       return keys.every(function (k) { return series[k].length >= target; });
     }
