@@ -43,6 +43,13 @@ MIT. <https://github.com/Halhousni/wsstpy>. Wavelet synchrosqueezing in NumPy an
 SciPy that reproduces MATLAB's `wsst`. The version in use is reported by
 `/healthz` and stored with every result.
 
+## MYOblue-GUI
+
+MIT. <https://github.com/ELEMYO/MYOBLUE-GUI>. The serial framing of the MYOblue
+sensor, the battery scale and the choice of what a live view should show come
+from this reference interface. No code is copied: FAST Athlete decodes the
+stream and draws it in the browser, so nothing has to be installed.
+
 ## The method
 
 Daubechies, Lu and Wu, *Applied and Computational Harmonic Analysis* 30(2), 2011.

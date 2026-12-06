@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 
-VERSION = '0.11'
+VERSION = '0.12'
 
 # 0.01  one file, one transform per channel, a PIN, a traffic light
 # 0.02  the paper's measure, accounts, four chapters, the etched dial
@@ -26,6 +26,7 @@ VERSION = '0.11'
 # 0.09  a database written before the engine column can save a check again
 # 0.10  infinite samples count as gaps, a time axis is never a muscle, and named muscles can be unticked
 # 0.11  a phantom sensor cannot stall a capture, the serial port reconnects, and the results card survives Home and sign-in
+# 0.12  the sensor card shows the live signal, and the capture is labelled with its muscle
 
 
 def build_id() -> str:

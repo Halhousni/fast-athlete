@@ -69,6 +69,26 @@ The sampling rate comes from what you type, from a `fs=`, `rate=` or `fs:` line
 in the file, or from a time column. If none of those exist, the app asks. It
 never guesses.
 
+### The sensor
+
+A MYOblue sensor plugs into USB and appears in Chrome or Edge as a serial port;
+the check screen connects to it over the Web Serial API, so the page has to be
+served over https or from localhost. Firefox and Safari cannot do this.
+
+While the port is open the card shows what the muscle is doing: a three-second
+trace, the root mean square of the last part of it, the peak-to-peak swing, the
+number of samples arriving per second and the battery. Nothing is recorded until
+you start a capture.
+
+Choose the muscle the electrodes are on before you record. The capture carries
+that choice: the file is named after it, and the check lists it as a recognised
+muscle rather than an unnamed channel. Thirty seconds of capture becomes the
+same kind of upload as a file from the drop zone, so the analysis is unchanged.
+
+Without a sensor on the desk, `MYOLIVE.demo(true)` in the browser console draws
+a synthetic signal through the same path, for checking the card and the capture.
+It is not a measurement.
+
 Short gaps are interpolated, up to 1% of the samples and never longer than 50 ms.
 Accelerometer, gyroscope, force, angle, marker and trigger channels are dropped
 rather than offered for analysis.

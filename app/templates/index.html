@@ -155,8 +155,32 @@
       </label>
 
       <div class="card mt-16" id="sensor-card">
-        <strong>MYOblue sensor</strong>
+        <div class="sensor-head">
+          <strong>MYOblue sensor</strong>
+          <span class="sensor-state" id="sensor-dot" aria-hidden="true"></span>
+        </div>
         <p class="meta" id="sensor-status">Checking for a sensor…</p>
+
+        <label class="field" for="sensor-muscle">
+          <span>Muscle under the sensor</span>
+          <select id="sensor-muscle"></select>
+        </label>
+        <p class="hint">The capture is labelled with this muscle, so the check
+          reports it by name.</p>
+
+        <div class="live" id="sensor-live" hidden>
+          <div class="live-head">
+            <span class="live-name" id="sensor-live-name">Waiting for data</span>
+            <span class="live-batt" id="sensor-batt">—</span>
+          </div>
+          <canvas class="live-scope" id="sensor-scope" aria-label="Live signal from the sensor"></canvas>
+          <div class="live-readouts">
+            <div><b id="sensor-rms">—</b><span>RMS</span></div>
+            <div><b id="sensor-peak">—</b><span>peak to peak</span></div>
+            <div><b id="sensor-rate">—</b><span>samples / s</span></div>
+          </div>
+        </div>
+
         <div class="btn-row mt-12">
           <button class="btn grow" id="sensor-connect" type="button" hidden>Connect sensor</button>
           <button class="btn btn--quiet grow" id="sensor-capture" type="button" disabled hidden>Start 30 s capture</button>
@@ -249,6 +273,7 @@
 <script type="module" src="/static/bodymap3d.js?v={{v}}"></script>
 <script src="/static/vendor/musclemap.min.js"></script>
 <script src="/static/myoblue-decoder.js?v={{v}}"></script>
+<script src="/static/myoblue-scope.js?v={{v}}"></script>
 <script src="/static/myoblue-capture.js?v={{v}}"></script>
 <script src="/static/myoblue-live.js?v={{v}}"></script>
 <script src="/static/fast-plot.js?v={{v}}"></script>
