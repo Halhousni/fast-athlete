@@ -225,6 +225,16 @@ class Store:
                 if column not in have:
                     conn.execute(f'ALTER TABLE profiles ADD COLUMN {column} TEXT')
 
+            # Same for results: a database made before the engine version was
+            # recorded has no engine column, and every save would fail on the
+            # insert without this.
+            columns = {row[1] for row in conn.execute('PRAGMA table_info(results)')}
+            for column, kind in (('ts', 'TEXT'), ('avg_score', 'REAL'),
+                                 ('status', 'TEXT'), ('detail', 'TEXT'),
+                                 ('engine', 'TEXT')):
+                if column not in columns:
+                    conn.execute(f'ALTER TABLE results ADD COLUMN {column} {kind}')
+
     # accounts
     def create_account(self, username: str, password: str) -> dict:
         password_hash, password_salt = hash_password(password), None
