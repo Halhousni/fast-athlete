@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On the body — three 3D directions</title>
+<style>
+  :root{--ground:#0E0E18;--surface:#16161F;--line:#2A2A38;--line-strong:#6E6E85;
+    --text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--ground)}
+  body{color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px 16px 56px}
+  header{max-width:1120px;margin:0 auto 26px}
+  h1{font-size:22px;margin:0 0 6px;font-weight:600}
+  header p{margin:0;font-size:13.5px;color:var(--text-2);max-width:68ch}
+  .rec{display:inline-block;margin-left:8px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--ok);border:1px solid rgba(63,224,168,.35);border-radius:999px;padding:1px 8px;vertical-align:2px}
+  .grid{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(314px,1fr));
+    gap:26px 24px;justify-items:center}
+  figure{margin:0;display:grid;gap:10px;width:314px;max-width:100%}
+  figcaption{font-size:13.5px;line-height:1.45;color:var(--text-2)}
+  figcaption b{display:block;color:var(--text);font-weight:600;font-size:15px;margin-bottom:2px}
+  .frame{width:314px;max-width:100%;height:724px;border:1px solid var(--line);border-radius:6px;
+    overflow:hidden;background:var(--surface)}
+  .frame iframe{display:block;width:314px;height:724px;border:0;background:var(--surface)}
+  a{color:var(--text-2);font-size:12.5px}
+  a:hover{color:var(--text)}
+  .note{max-width:1120px;margin:34px auto 0;font-size:12.5px;color:var(--text-3);line-height:1.6}
+  .note b{color:var(--text-2);font-weight:600}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text-2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>On the body — three 3D directions</h1>
+  <p>The card draws a real anatomical mesh: 203 superficial muscles from the open
+    BodyParts3D / Z-Anatomy atlas, loaded as gLTF and rendered in WebGL. The same
+    reading in all three (front: rectus femoris high, vastus lateralis medium,
+    vastus medialis and tibialis anterior low; back: hamstrings, calves and
+    glutes medium).</p>
+</header>
+
+<div class="grid">
+  <figure>
+    <div class="frame"><iframe src="3d-marble-cast.html?embed" title="Marble cast" scrolling="no"></iframe></div>
+    <figcaption><b>Marble cast<span class="rec">recommended</span></b>Pale stone, one raking key, status as inlay.
+      The material shows the muscle relief best, and nothing glows that was not measured.
+      <a href="3d-marble-cast.html">Open full size</a></figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="3d-studio-ecorche.html?embed" title="Studio ecorché" scrolling="no"></iframe></div>
+    <figcaption><b>Studio ecorché</b>Warm muscle under a soft key on a dark stage, bloom around the
+      measured fibres. The anatomical, slightly clinical read.
+      <a href="3d-studio-ecorche.html">Open full size</a></figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="3d-fluoroscope.html?embed" title="Fluoroscope" scrolling="no"></iframe></div>
+    <figcaption><b>Fluoroscope</b>A cold graphite body lit from behind; only measured muscles carry
+      light. The most dramatic, the least anatomical.
+      <a href="3d-fluoroscope.html">Open full size</a></figcaption>
+  </figure>
+</div>
+
+<p class="note"><b>Running it.</b> The model is a separate file, so the pages need a
+  server, not <code>file://</code>:
+  <code>cd ~/dev/fast-athlete-review/docs/body-map &amp;&amp; python3 -m http.server 8765</code>,
+  then open <code>http://127.0.0.1:8765/index-3d.html</code>.
+  <b>Model.</b> <code>models/muscles-opt.glb</code> (1.1 MB, 228k triangles, meshopt) is pruned and packed from
+  <code>ecorche.glb</code> by <code>prune-ecorche.cjs</code>; source model CC BY-SA 4.0,
+  derived from BodyParts3D and Z-Anatomy, so the shipped file must carry that licence
+  and credit. <b>Frame rate</b> could only be measured in a software renderer here,
+  so it is not yet verified on real hardware. <b>Tuning</b>: the marble cast is the
+  one taken forward, so it is the only file with the raking key, ACES, the 30 fps cap
+  and the off-screen pause.</p>
+</body>
+</html>

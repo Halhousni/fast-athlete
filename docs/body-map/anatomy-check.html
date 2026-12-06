@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Anatomy paths check</title>
+<style>
+  html,body{margin:0;background:#0E0E18;color:#F2EFE8;font:13px/1.4 system-ui,sans-serif}
+  .row{display:flex;gap:8px;padding:8px;align-items:flex-start}
+  figure{margin:0;background:#16161F;border:1px solid #2A2A38;border-radius:6px;padding:6px}
+  figcaption{color:#9a98a6;font-size:11px;text-align:center;margin-top:4px}
+  svg{display:block;width:280px;height:493px}
+  path{fill:#1E1E29;stroke:#6E6E85;stroke-width:1.4;vector-effect:non-scaling-stroke}
+  .hl{fill:#F2505F;stroke:#F2505F}
+</style>
+<div class="row">
+  <figure><svg id="f" viewBox="0 95 727 1280"></svg><figcaption>front</figcaption></figure>
+  <figure><svg id="b" viewBox="718 95 727 1280"></svg><figcaption>back</figcaption></figure>
+</div>
+<script src="anatomy.js"></script>
+<script>
+const A = window.FAST_ANATOMY;
+const HL = new Set(['outer-quad','gastrocnemius','hamstring']);
+function draw(svg, list) {
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const m of list) {
+    for (const side of ['common','left','right']) {
+      for (const d of m[side] || []) {
+        const p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', d);
+        if (HL.has(m.slug)) p.setAttribute('class', 'hl');
+        svg.appendChild(p);
+      }
+    }
+  }
+}
+draw(document.getElementById('f'), A.front);
+draw(document.getElementById('b'), A.back);
+console.log('front', A.front.length, 'back', A.back.length);
+</script>

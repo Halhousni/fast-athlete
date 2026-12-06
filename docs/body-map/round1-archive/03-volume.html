@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03 Volume: On the body</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--raised:#1E1E29;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8;--warn:#F6B73C;--bad:#F2505F;--radius:3px;--radius-card:6px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100vh}
+.spec{width:312px;max-width:100%;font-size:12px;color:var(--text-2);line-height:1.5;border-left:2px solid var(--line-strong);padding:2px 0 2px 10px}
+.spec h1{font-size:15px;color:var(--text);margin:0 0 4px;font-weight:600}
+.spec p{margin:0 0 6px}
+.spec b{color:var(--text-3);font-weight:500}
+body.embed{padding:0;min-height:0}body.embed .spec{display:none}
+.card{width:312px;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:16px;display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.segmented{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px;justify-self:start}
+.segmented button{font:inherit;font-size:13px;background:none;border:0;color:var(--text-2);padding:6px 14px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.stage{position:relative;width:280px;height:420px;margin:0 auto;overflow:hidden;border-radius:var(--radius)}
+.stage canvas{position:absolute;left:0;top:0;width:280px;height:420px}
+.nogl{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;font-size:13px;color:var(--text-2);padding:24px}
+.nogl.on{display:flex}
+.tags{position:absolute;inset:0;pointer-events:none}
+.tags svg{position:absolute;inset:0;width:280px;height:420px;overflow:visible;opacity:0;transition:opacity .4s}
+.tag{position:absolute;font-size:10px;line-height:1.2;color:var(--text-2);white-space:nowrap;opacity:0;transition:opacity .4s}
+.tag b{display:block;color:var(--text);font-weight:600}
+.tags.shown .tag,.tags.shown svg{opacity:1}
+.tag.r{text-align:left}.tag.l{text-align:right;transform:translateX(-100%)}
+.lead{stroke:#8C8A94;stroke-width:.7}
+.legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap;align-items:center;min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot--green{background:var(--ok)}.dot--amber{background:var(--warn)}.dot--red{background:var(--bad)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-3)}
+.replay{font:inherit;font-size:12px;background:none;border:0;color:var(--text-2);cursor:pointer;padding:4px 6px;min-height:28px}
+.replay:hover{color:var(--text)}
+@media (prefers-reduced-motion: reduce){.tag,.tags svg{transition:none}}
+</style>
+</head>
+<body>
+
+<section class="spec" aria-label="Concept specification">
+  <h1>03 Volume</h1>
+  <p>Idea: a real 3D figure, raymarched in a fragment shader from a signed distance field. Torso, limbs and head are smooth unions of capsules and ellipsoids; each measured muscle is its own ellipsoid, coloured and lit by its status.</p>
+  <p>Cool: it has real perspective and real light. The camera orbits a few degrees and tilts with the pointer, so the muscles read as volumes rather than painted shapes.</p>
+  <p><b>Cost.</b> About 14 KB of HTML and shader, no textures. GPU load is the real cost: 110 march steps and a soft shadow ray per pixel, at up to 1.5x device pixel ratio. That is fine on a laptop and risky on low-end phones, where the frame rate may fall to about 20 fps. Mobile fallback: if WebGL2 is missing the stage shows a plain note, and the legend and labels still carry each reading. A lower-cost path would cap the march at 48 steps and drop the shadow.</p>
+</section>
+
+<main class="card" aria-labelledby="ob-title">
+  <h2 id="ob-title">On the body</h2>
+  <div class="segmented" role="group" aria-label="Body side">
+    <button type="button" id="btn-front" aria-pressed="true">Front</button>
+    <button type="button" id="btn-back" aria-pressed="false">Back</button>
+  </div>
+  <div class="stage" id="stage" role="img" tabindex="0" aria-label="">
+    <canvas id="gl" width="280" height="420" aria-hidden="true"></canvas>
+    <div class="nogl" id="nogl">WebGL2 is not available here. The legend and labels below still state each reading.</div>
+    <div class="tags" id="tags" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="foot">
+    <span>Measured muscles only</span>
+    <button type="button" class="replay" id="replay">Replay</button>
+  </div>
+</main>
+
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+in vec2 a_pos;
+void main(){ gl_Position = vec4(a_pos, 0.0, 1.0); }
+</script>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 outColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_yaw;
+uniform float u_pitch;
+uniform float u_breath;
+uniform float u_rev[6];
+uniform float u_per[6];
+uniform float u_on[6];
+uniform vec3  u_col[6];
+
+float ell(vec3 p, vec3 c, vec3 r){
+  vec3 q = p - c;
+  float k0 = length(q / r);
+  float k1 = length(q / (r * r));
+  return k0 * (k0 - 1.0) / max(k1, 1e-5);
+}
+float cap(vec3 p, vec3 a, vec3 b, float r){
+  vec3 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+float smin(float a, float b, float k){
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float bodyD(vec3 p){
+  float d = ell(p, vec3(0.0, 1.30, 0.0), vec3(0.19, 0.27, 0.12));
+  d = smin(d, ell(p, vec3(0.0, 0.98, 0.0), vec3(0.17, 0.12, 0.11)), 0.08);
+  d = smin(d, ell(p, vec3(0.0, 1.62, 0.0), vec3(0.095, 0.12, 0.10)), 0.05);
+  d = smin(d, cap(p, vec3(0.0, 1.50, 0.0), vec3(0.0, 1.56, 0.0), 0.055), 0.04);
+  for (int k = 0; k < 2; k++) {
+    float s = k == 0 ? 1.0 : -1.0;
+    d = smin(d, cap(p, vec3(s * 0.22, 1.45, 0.0), vec3(s * 0.27, 1.10, 0.01), 0.055), 0.05);
+    d = smin(d, cap(p, vec3(s * 0.27, 1.10, 0.01), vec3(s * 0.29, 0.80, 0.03), 0.040), 0.03);
+    d = smin(d, cap(p, vec3(s * 0.10, 0.98, 0.0), vec3(s * 0.11, 0.50, 0.0), 0.085), 0.06);
+    d = smin(d, cap(p, vec3(s * 0.11, 0.50, 0.0), vec3(s * 0.11, 0.10, 0.0), 0.050), 0.04);
+    d = smin(d, ell(p, vec3(s * 0.11, 0.045, 0.05), vec3(0.05, 0.035, 0.11)), 0.03);
+  }
+  return d;
+}
+
+// measured muscles, all on the subject-left side (+x)
+float muscleD(int i, vec3 p){
+  if (i == 0) return ell(p, vec3(0.142, 0.75, 0.042), vec3(0.040, 0.150, 0.050)); // vastus lateralis
+  if (i == 1) return ell(p, vec3(0.085, 0.62, 0.070), vec3(0.035, 0.120, 0.040)); // vastus medialis
+  if (i == 2) return ell(p, vec3(0.105, 0.78, 0.090), vec3(0.030, 0.160, 0.035)); // rectus femoris
+  if (i == 3) return ell(p, vec3(0.125, 0.30, 0.060), vec3(0.025, 0.140, 0.030)); // tibialis anterior
+  if (i == 4) return ell(p, vec3(0.110, 0.33, -0.075), vec3(0.045, 0.100, 0.050)); // gastrocnemius
+  return ell(p, vec3(0.135, 0.74, -0.075), vec3(0.040, 0.150, 0.045));             // biceps femoris
+}
+
+// id: 0 body, 1..6 measured muscle, 9 floor
+vec2 map(vec3 p0){
+  vec3 p = p0 / u_breath;
+  vec2 res = vec2(bodyD(p), 0.0);
+  for (int i = 0; i < 6; i++) {
+    if (u_on[i] > 0.5) {
+      float d = muscleD(i, p);
+      if (d < res.x) res = vec2(d, float(i + 1));
+    }
+  }
+  if (p.y < res.x) res = vec2(p.y, 9.0);
+  return res;
+}
+
+vec3 normalAt(vec3 p){
+  const vec2 k = vec2(1.0, -1.0);
+  float e = 0.0015;
+  return normalize(k.xyy * map(p + k.xyy * e).x + k.yyx * map(p + k.yyx * e).x +
+                   k.yxy * map(p + k.yxy * e).x + k.xxx * map(p + k.xxx * e).x);
+}
+
+float softShadow(vec3 ro, vec3 rd){
+  float res = 1.0, t = 0.02;
+  for (int i = 0; i < 40; i++) {
+    float h = map(ro + rd * t).x;
+    res = min(res, 8.0 * h / t);
+    t += clamp(h, 0.01, 0.12);
+    if (res < 0.001 || t > 3.0) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+
+void main(){
+  vec2 uv = (2.0 * gl_FragCoord.xy - u_res) / u_res.y;
+  vec3 target = vec3(0.0, 0.92, 0.0);
+  vec3 ro = vec3(sin(u_yaw) * 2.7, 0.95 + u_pitch, cos(u_yaw) * 2.7);
+  vec3 f = normalize(target - ro);
+  vec3 r = normalize(cross(f, vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(r, f);
+  vec3 rd = normalize(f * 2.6 + r * uv.x + up * uv.y);
+
+  vec3 bg = mix(vec3(0.075, 0.075, 0.105), vec3(0.092, 0.088, 0.112), 0.5 + 0.5 * uv.y);
+  float t = 0.0;
+  bool hit = false;
+  for (int i = 0; i < 110; i++) {
+    vec2 h = map(ro + rd * t);
+    if (h.x < 0.0008 * t) { hit = true; break; }
+    t += h.x;
+    if (t > 9.0) break;
+  }
+  if (!hit) { outColor = vec4(bg, 1.0); return; }
+
+  vec3 pw = ro + rd * t;
+  vec3 n = normalAt(pw);
+  float id = map(pw).y;
+  vec3 V = -rd;
+  vec3 L = normalize(vec3(-0.55, 0.75, 0.60));   // key from upper left, front
+  float sh = softShadow(pw + n * 0.003, L);
+  float dif = max(dot(n, L), 0.0) * sh;
+  float wrap = clamp((dot(n, L) + 0.35) / 1.35, 0.0, 1.0);
+  float sky = 0.5 + 0.5 * n.y;
+  float rim = pow(1.0 - max(dot(n, V), 0.0), 2.5);
+
+  vec3 col;
+  if (id > 8.5) {
+    // floor: a soft pool under the figure
+    float ao = smoothstep(0.0, 0.5, length(pw.xz));
+    col = vec3(0.095, 0.095, 0.125) * (0.55 + 0.45 * ao) + 0.06 * dif;
+    outColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(0.4545)), 1.0);
+    return;
+  }
+  vec3 base = vec3(0.56, 0.45, 0.39);          // unmeasured body: quiet clay
+  vec3 emit = vec3(0.0);
+  if (id > 0.5) {
+    int i = int(id) - 1;
+    float s = u_per[i] > 0.0 ? 0.5 + 0.5 * sin(u_time * 6.2831853 / u_per[i]) : 1.0;
+    base = mix(vec3(0.42, 0.33, 0.30), u_col[i], 0.30);
+    emit = u_col[i] * u_rev[i] * (0.32 + 0.28 * s);
+    // seam between two adjacent measured muscles, so neighbours separate at 280 px
+    vec3 q = pw / u_breath;
+    float d1 = 1e9, d2 = 1e9;
+    for (int j = 0; j < 6; j++) {
+      if (u_on[j] > 0.5) {
+        float d = muscleD(j, q);
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+      }
+    }
+    float seam = (1.0 - smoothstep(0.0, 0.006, abs(d1 - d2))) * (1.0 - smoothstep(0.0, 0.02, abs(d1)));
+    base *= 1.0 - 0.55 * seam;
+  }
+  col = base * (0.16 + 0.85 * dif * (0.6 + 0.4 * wrap) + 0.22 * sky)
+      + rim * vec3(0.95, 0.85, 0.70) * 0.22
+      + emit;
+  outColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(0.4545)), 1.0);
+}
+</script>
+
+<script>
+(function () {
+  'use strict';
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+
+  /* ── data ─────────────────────────────────────────────────────────────── */
+  const MUSCLES = [
+    { id: 'vl', name: 'Vastus lateralis', view: 'front', status: 'red' },
+    { id: 'vm', name: 'Vastus medialis', view: 'front', status: 'green' },
+    { id: 'rf', name: 'Rectus femoris', view: 'front', status: 'green' },
+    { id: 'ta', name: 'Tibialis anterior', view: 'front', status: 'green' },
+    { id: 'gc', name: 'Gastrocnemius', view: 'back', status: 'amber' },
+    { id: 'bf', name: 'Biceps femoris', view: 'back', status: 'amber' },
+  ];
+  const WORD = { green: 'Low', amber: 'Medium', red: 'High' };
+  const COL = { green: [0.247, 0.878, 0.659], amber: [0.965, 0.718, 0.235], red: [0.949, 0.314, 0.373] };
+  const PERIOD = { red: 1.2, amber: 2.6, green: 0 };
+  const SEV_DELAY = { red: 0, amber: 120, green: 240 };
+  // the same muscle order as the shader's muscleD()
+  const ORDER = ['vl', 'vm', 'rf', 'ta', 'gc', 'bf'];
+  const CENTRE = {   // mirrors muscleD() in the shader, model units
+    vl: [0.142, 0.75, 0.042], vm: [0.085, 0.62, 0.070], rf: [0.105, 0.78, 0.090],
+    ta: [0.125, 0.30, 0.060], gc: [0.110, 0.33, -0.075], bf: [0.135, 0.74, -0.075],
+  };
+  const ABBR = { vl: 'Vastus lat.', vm: 'Vastus med.', rf: 'Rectus fem.', ta: 'Tib. ant.', gc: 'Gastroc.', bf: 'Biceps fem.' };
+  const TAG_AT = {
+    front: {
+      vl: { x: 222, y: 252, side: 'r' }, vm: { x: 222, y: 210, side: 'r' },
+      rf: { x: 222, y: 300, side: 'r' }, ta: { x: 222, y: 352, side: 'r' },
+    },
+    back: {
+      gc: { x: 58, y: 326, side: 'l' }, bf: { x: 58, y: 262, side: 'l' },
+    },
+  };
+
+  /* ── state ────────────────────────────────────────────────────────────── */
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('gl');
+  let side = 'front';
+  let yaw = 0, yawTarget = 0;
+  let pointer = { x: 0, y: 0 }, pitch = 0;
+  let start = performance.now();
+  let revealStart = null;
+  const played = { front: false, back: false };
+  let raf = 0;
+  let gl = null, prog = null, U = {};
+
+  /* ── WebGL setup ──────────────────────────────────────────────────────── */
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src.trim());
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  function initGL() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(280 * dpr);
+    canvas.height = Math.round(420 * dpr);
+    gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false });
+    if (!gl) return false;
+    try {
+      prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, document.getElementById('vs').textContent));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, document.getElementById('fs').textContent));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    } catch (e) {
+      console.error(e);
+      gl = null;   // a broken program must not be drawn; take the no-WebGL path
+      return false;
+    }
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    for (const n of ['u_res', 'u_time', 'u_yaw', 'u_pitch', 'u_breath', 'u_rev', 'u_per', 'u_on', 'u_col']) {
+      U[n] = gl.getUniformLocation(prog, n);
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    return true;
+  }
+
+  /* ── camera maths, the same as the shader, so labels land on the muscles ─ */
+  function camera(yawV, pitchV) {
+    const ro = [Math.sin(yawV) * 2.7, 0.95 + pitchV, Math.cos(yawV) * 2.7];
+    const tg = [0, 0.92, 0];
+    const f = norm([tg[0] - ro[0], tg[1] - ro[1], tg[2] - ro[2]]);
+    const r = norm(cross(f, [0, 1, 0]));
+    const u = cross(r, f);
+    return { ro, f, r, u };
+  }
+  function norm(v) { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function project(P, cam) {
+    const d = [P[0] - cam.ro[0], P[1] - cam.ro[1], P[2] - cam.ro[2]];
+    const z = dot(d, cam.f), x = dot(d, cam.r), y = dot(d, cam.u);
+    const uvx = (x * 2.6) / z, uvy = (y * 2.6) / z;
+    return { x: (uvx * 420 + 280) / 2, y: (420 - uvy * 420) / 2 };
+  }
+
+  /* ── reveal state ─────────────────────────────────────────────────────── */
+  function revealFor(m, now) {
+    if (reduce || revealStart === null) return 1;
+    const k = (now - revealStart - SEV_DELAY[m.status]) / 500;
+    return Math.max(0, Math.min(1, k));
+  }
+
+  function draw(now) {
+    const t = (now - start) / 1000;
+    yaw += (yawTarget - yaw) * 0.12;
+    const idle = reduce ? 0 : 0.06 * Math.sin((t / 14) * Math.PI * 2);   // a few degrees, 14 s period
+    const yv = yaw + idle + pointer.x * 0.12;
+    const pv = pitch + pointer.y * 0.08;
+    const breath = reduce ? 1 : 1 + 0.0075 * Math.sin((t / 6) * Math.PI * 2);
+
+    gl.uniform2f(U.u_res, canvas.width, canvas.height);
+    gl.uniform1f(U.u_time, t);
+    gl.uniform1f(U.u_yaw, yv);
+    gl.uniform1f(U.u_pitch, pv);
+    gl.uniform1f(U.u_breath, breath);
+    const rev = new Float32Array(6), per = new Float32Array(6), on = new Float32Array(6), col = new Float32Array(18);
+    ORDER.forEach((id, i) => {
+      const m = MUSCLES.find((x) => x.id === id);
+      on[i] = m ? 1 : 0;
+      rev[i] = m ? revealFor(m, now) : 0;
+      per[i] = m && PERIOD[m.status] ? PERIOD[m.status] : 0;
+      if (m) col.set(COL[m.status], i * 3);
+    });
+    gl.uniform1fv(U.u_rev, rev);
+    gl.uniform1fv(U.u_per, per);
+    gl.uniform1fv(U.u_on, on);
+    gl.uniform3fv(U.u_col, col);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    placeLabels(yv, pv);
+  }
+
+  function loop(now) {
+    draw(now);
+    raf = reduce ? 0 : requestAnimationFrame(loop);
+  }
+
+  /* ── labels: HTML over the canvas, leader to the projected muscle centre ─ */
+  function placeLabels(yv, pv) {
+    const tags = document.getElementById('tags');
+    const cam = camera(yv, pv);
+    const lines = [];
+    const boxes = tags.querySelectorAll('.tag');
+    let k = 0;
+    for (const m of MUSCLES) {
+      if (m.view !== side) continue;
+      const at = TAG_AT[side][m.id];
+      const box = boxes[k++];
+      if (!at || !box) continue;
+      const pt = project(CENTRE[m.id], cam);
+      const ex = at.side === 'r' ? at.x - 4 : at.x + 4;
+      lines.push(`<line class="lead" x1="${pt.x.toFixed(1)}" y1="${pt.y.toFixed(1)}" x2="${ex}" y2="${at.y}"/>`);
+    }
+    const svg = tags.querySelector('svg');
+    if (svg) svg.innerHTML = lines.join('');
+  }
+
+  function buildLabels() {
+    const tags = document.getElementById('tags');
+    tags.innerHTML = '<svg aria-hidden="true"></svg>';
+    for (const m of MUSCLES) {
+      if (m.view !== side) continue;
+      const at = TAG_AT[side][m.id];
+      if (!at) continue;
+      const el = document.createElement('div');
+      el.className = `tag ${at.side === 'r' ? 'r' : 'l'}`;
+      el.style.left = at.x + 'px';
+      el.style.top = (at.y - 6) + 'px';
+      el.innerHTML = `${ABBR[m.id]}<b>${WORD[m.status]}</b>`;
+      tags.appendChild(el);
+    }
+  }
+
+  function showLabels(delay) {
+    clearTimeout(showLabels.timer);
+    showLabels.timer = setTimeout(() => document.getElementById('tags').classList.add('shown'), delay);
+  }
+
+  /* ── controls ─────────────────────────────────────────────────────────── */
+  function ariaFor(v) {
+    const parts = [v === 'front' ? 'Front' : 'Back'];
+    for (const m of MUSCLES) if (m.view === v) parts.push(`${m.name} ${WORD[m.status].toLowerCase()}`);
+    return parts.join('. ') + '.';
+  }
+
+  function legend() {
+    const used = new Set(MUSCLES.map((m) => m.status));
+    document.getElementById('legend').innerHTML = ['green', 'amber', 'red']
+      .filter((st) => used.has(st))
+      .map((st) => `<span><i class="dot dot--${st}" aria-hidden="true"></i>${WORD[st]}</span>`).join('');
+  }
+
+  function setSide(next) {
+    side = next;
+    yawTarget = side === 'back' ? Math.PI : 0;
+    document.getElementById('btn-front').setAttribute('aria-pressed', String(side === 'front'));
+    document.getElementById('btn-back').setAttribute('aria-pressed', String(side === 'back'));
+    stage.setAttribute('aria-label', ariaFor(side));
+    const first = !played[side];
+    played[side] = true;
+    if (first) { revealStart = performance.now(); } else { revealStart = performance.now() - 1e6; }
+    buildLabels();
+    showLabels(first && !reduce ? 700 : 0);
+    if (reduce) { yaw = yawTarget; if (gl) draw(performance.now()); }
+    kick();
+  }
+
+  function replay() {
+    revealStart = performance.now();
+    buildLabels();
+    showLabels(reduce ? 0 : 700);
+    kick();
+  }
+
+  function kick() {
+    if (!gl) return;
+    if (!raf) raf = requestAnimationFrame(loop);
+    else if (reduce) draw(performance.now());
+  }
+
+  stage.addEventListener('pointermove', (e) => {
+    const r = stage.getBoundingClientRect();
+    pointer.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
+    pointer.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
+  });
+  stage.addEventListener('pointerleave', () => { pointer = { x: 0, y: 0 }; });
+  document.getElementById('btn-front').addEventListener('click', () => setSide('front'));
+  document.getElementById('btn-back').addEventListener('click', () => setSide('back'));
+  document.getElementById('replay').addEventListener('click', replay);
+
+  legend();
+  if (!initGL()) {
+    canvas.style.display = 'none';
+    document.getElementById('nogl').classList.add('on');
+  }
+  stage.setAttribute('aria-label', ariaFor(side));
+  setSide('front');
+  if (!gl) {
+    // no WebGL: keep the labels and the state words; the stage explains itself
+    document.getElementById('tags').classList.add('shown');
+  }
+})();
+</script>
+</body>
+</html>

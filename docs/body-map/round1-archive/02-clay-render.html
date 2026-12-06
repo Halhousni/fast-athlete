@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02 Clay render: On the body</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--raised:#1E1E29;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8;--warn:#F6B73C;--bad:#F2505F;--radius:3px;--radius-card:6px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100vh}
+.spec{width:312px;max-width:100%;font-size:12px;color:var(--text-2);line-height:1.5;border-left:2px solid var(--line-strong);padding:2px 0 2px 10px}
+.spec h1{font-size:15px;color:var(--text);margin:0 0 4px;font-weight:600}
+.spec p{margin:0 0 6px}
+.spec b{color:var(--text-3);font-weight:500}
+body.embed{padding:0;min-height:0}body.embed .spec{display:none}
+.card{width:312px;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:16px;display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.segmented{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px;justify-self:start}
+.segmented button{font:inherit;font-size:13px;background:none;border:0;color:var(--text-2);padding:6px 14px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.stage{position:relative;width:280px;height:420px;margin:0 auto;overflow:hidden;border-radius:var(--radius)}
+.stage canvas{position:absolute;left:0;top:0;width:280px;height:420px;will-change:transform}
+.tags{position:absolute;inset:0;pointer-events:none}
+.tags svg{position:absolute;inset:0;width:280px;height:420px;overflow:visible}
+.tag{position:absolute;font-size:10px;line-height:1.2;color:var(--text-2);white-space:nowrap;opacity:0;transition:opacity .4s}
+.tag b{display:block;color:var(--text);font-weight:600}
+.tags svg{opacity:0;transition:opacity .4s}
+.tags.shown .tag,.tags.shown svg{opacity:1}
+@media (prefers-reduced-motion: reduce){.tag,.tags svg{transition:none}}
+.tag.r{text-align:left}.tag.l{text-align:right;transform:translateX(-100%)}
+.lead{stroke:#8C8A94;stroke-width:.7}
+.legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap;align-items:center;min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot--green{background:var(--ok)}.dot--amber{background:var(--warn)}.dot--red{background:var(--bad)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-3)}
+.replay{font:inherit;font-size:12px;background:none;border:0;color:var(--text-2);cursor:pointer;padding:4px 6px;min-height:28px}
+.replay:hover{color:var(--text)}
+</style>
+</head>
+<body>
+
+<section class="spec" aria-label="Concept specification">
+  <h1>02 Clay render</h1>
+  <p>Idea: the body as a painted clay maquette. Overlapping anatomical volumes with soft shading, contact shadows where forms meet, speculars, a studio falloff, and layers that shift with the pointer by depth.</p>
+  <p>Cool: it feels physical and warm, like a photograph of a sculpt rather than a render. Measured muscles glow from inside like a lamp under wax.</p>
+  <p><b>Cost.</b> About 14 KB of script and no images. Three stacked 280 x 420 canvases, redrawn at about 60 fps while idle, which is light for a phone but not free; shadowBlur is the costliest call. Mobile risk: canvas size scales with device pixel ratio, so the code caps it at 2x. Fallback: with canvas unavailable the stage stays empty, so the legend and the labels carry the result.</p>
+</section>
+
+<main class="card" aria-labelledby="ob-title">
+  <h2 id="ob-title">On the body</h2>
+  <div class="segmented" role="group" aria-label="Body side">
+    <button type="button" id="btn-front" aria-pressed="true">Front</button>
+    <button type="button" id="btn-back" aria-pressed="false">Back</button>
+  </div>
+  <div class="stage" id="stage" role="img" tabindex="0" aria-label="">
+    <canvas id="c-bg" width="280" height="420" aria-hidden="true"></canvas>
+    <canvas id="c-body" width="280" height="420" aria-hidden="true"></canvas>
+    <canvas id="c-glow" width="280" height="420" aria-hidden="true"></canvas>
+    <div class="tags" id="tags" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="foot">
+    <span>Measured muscles only</span>
+    <button type="button" class="replay" id="replay">Replay</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+
+  /* ── data ─────────────────────────────────────────────────────────────── */
+  const MUSCLES = [
+    { id: 'vl', name: 'Vastus lateralis', view: 'front', status: 'red' },
+    { id: 'vm', name: 'Vastus medialis', view: 'front', status: 'green' },
+    { id: 'rf', name: 'Rectus femoris', view: 'front', status: 'green' },
+    { id: 'ta', name: 'Tibialis anterior', view: 'front', status: 'green' },
+    { id: 'gc', name: 'Gastrocnemius', view: 'back', status: 'amber' },
+    { id: 'bf', name: 'Biceps femoris', view: 'back', status: 'amber' },
+  ];
+  const WORD = { green: 'Low', amber: 'Medium', red: 'High' };
+  const COL = { green: [63, 224, 168], amber: [246, 183, 60], red: [242, 80, 95] };
+  const SEV_DELAY = { red: 0, amber: 120, green: 240 };
+  const PERIOD = { red: 1200, amber: 2600, green: 0 };   // ms; 0 = steady
+  const ABBR = { vl: 'Vastus lat.', vm: 'Vastus med.', rf: 'Rectus fem.', ta: 'Tib. ant.', gc: 'Gastroc.', bf: 'Biceps fem.' };
+
+  /* ── geometry: viewBox 280 x 420, shared with 01 ───────────────────────── */
+  const BODY = {
+    head: 'M140 12C158 12 166 28 166 46C166 62 158 74 150 80L130 80C122 74 114 62 114 46C114 28 122 12 140 12Z',
+    neck: 'M130 76L150 76L153 96L127 96Z',
+    torso: 'M118 88C100 90 86 96 82 118C78 140 80 170 84 194C88 214 92 226 96 238L140 250L184 238C188 226 192 214 196 194C200 170 202 140 198 118C194 96 180 90 162 88Z',
+    arm: 'M186 104C202 104 212 118 214 138L210 196C208 210 204 222 200 238L200 258L188 258L190 238C188 222 186 206 184 190L180 140C178 120 180 106 186 104Z',
+    hand: 'M186 258L202 258L206 272L204 296C200 304 188 304 186 296L184 276Z',
+    thigh: 'M142 248L186 238C190 262 188 290 184 310L162 314C158 292 150 268 142 248Z',
+    shin: 'M158 314L184 314C186 342 182 368 180 392L164 394C162 368 158 340 158 314Z',
+    foot: 'M162 392L182 392L186 408L160 408Z',
+  };
+  const SHAPES = {
+    pec: 'M140 100C154 92 172 96 186 108C182 126 164 130 142 124Z',
+    delt: 'M186 104C202 104 212 118 212 136C200 136 190 128 186 118Z',
+    bic: 'M192 140C200 150 204 170 200 196L192 196C192 176 190 156 192 140Z',
+    obl: 'M186 150C192 170 192 200 186 220L176 224C178 196 178 170 186 150Z',
+    abs: 'M124 136Q140 132 156 136V188Q140 192 124 188Z',
+    traps: 'M118 88L140 104L162 88L186 100L140 124L94 100Z',
+    lat: 'M184 130C194 152 198 180 194 210L186 212C184 186 178 160 168 140Z',
+    glut: 'M140 236C128 222 108 222 102 236C100 250 116 258 140 254Z',
+    tri: 'M190 128C198 150 202 176 200 200L192 200C192 178 186 154 180 136Z',
+    vl: 'M186 240C190 262 188 290 184 312L172 312C174 290 176 262 180 240Z',
+    rf: 'M180 240L170 240C168 266 164 292 162 314L172 314C174 290 176 262 180 240Z',
+    vm: 'M170 240L142 248C146 270 152 294 158 314L162 314C164 290 166 266 170 240Z',
+    ta: 'M176 318L184 318C186 342 182 368 180 392L172 394C172 368 172 342 176 318Z',
+    bf: 'M186 240C190 262 188 290 184 312L170 314C172 290 174 262 178 240Z',
+    st: 'M176 240L142 248C146 270 152 294 160 314L170 314C172 290 174 262 178 240Z',
+    gc: 'M160 318L182 318C186 340 184 364 176 384C170 392 164 390 162 384C160 362 158 338 160 318Z',
+  };
+  // where the light pools on each shape, used for speculars and glow
+  const ANCHOR = {
+    pec: [158, 110], delt: [200, 118], bic: [196, 168], obl: [184, 190], abs: [140, 160], traps: [140, 100],
+    lat: [182, 170], glut: [124, 240], tri: [190, 166], vl: [182, 272], rf: [168, 276], vm: [156, 274],
+    ta: [178, 354], bf: [180, 276], st: [158, 282], gc: [171, 350],
+  };
+  const SYM = { front: ['pec', 'delt', 'bic', 'obl'], back: ['lat', 'glut', 'tri'] };
+  const CENTER = { front: ['abs'], back: ['traps'] };
+  const LEGS = { front: ['vl', 'vm', 'rf', 'ta'], back: ['bf', 'st', 'gc'] };
+  const MIR = [-1, 0, 0, 1, 280, 0];
+  const PATH = {};
+  for (const k of Object.keys(SHAPES)) PATH[k] = new Path2D(SHAPES[k]);
+  const BPATH = {};
+  for (const k of Object.keys(BODY)) BPATH[k] = new Path2D(BODY[k]);
+  const PARTS = { head: 1, neck: 1, torso: 1, arm: 1, hand: 1, thigh: 1, shin: 1, foot: 1 };
+
+  /* ── layout for labels: word-level text positioned by pixel ───────────── */
+  const TAG_AT = {
+    front: {
+      vl: { x: 222, y: 252, side: 'r', lx: 184, ly: 276 },
+      vm: { x: 222, y: 210, side: 'r', lx: 152, ly: 262 },
+      rf: { x: 222, y: 300, side: 'r', lx: 168, ly: 300 },
+      ta: { x: 222, y: 352, side: 'r', lx: 178, ly: 352 },
+    },
+    back: {
+      gc: { x: 58, y: 326, side: 'l', lx: 112, ly: 350 },
+      bf: { x: 58, y: 262, side: 'l', lx: 96, ly: 276 },
+    },
+  };
+
+  /* ── state ────────────────────────────────────────────────────────────── */
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv = {
+    bg: document.getElementById('c-bg').getContext('2d'),
+    body: document.getElementById('c-body').getContext('2d'),
+    glow: document.getElementById('c-glow').getContext('2d'),
+  };
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  for (const c of Object.values(cv)) c.canvas.width = 280 * dpr, c.canvas.height = 420 * dpr, c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const stage = document.getElementById('stage');
+  const layers = { bg: cv.bg.canvas, body: cv.body.canvas, glow: cv.glow.canvas };
+  const DEPTH = { bg: 0.2, body: 0.6, glow: 1.0 };   // parallax depth factor (px at full pointer)
+
+  let side = 'front';
+  const played = { front: false, back: false };
+  let revealStart = null;        // ms since epoch when the reveal began
+  let pointer = { x: 0, y: 0 }, eased = { x: 0, y: 0 };
+  let raf = 0;
+
+  /* ── paint ────────────────────────────────────────────────────────────── */
+  function clay() {
+    const g = cv.body.createLinearGradient(70, 40, 220, 380);
+    g.addColorStop(0, '#B8998A'); g.addColorStop(0.5, '#8F7062'); g.addColorStop(1, '#4C3B36');
+    return g;
+  }
+  function claySoft() {
+    const g = cv.body.createLinearGradient(70, 40, 220, 380);
+    g.addColorStop(0, '#8E7166'); g.addColorStop(0.55, '#5F4A44'); g.addColorStop(1, '#33282A');
+    return g;
+  }
+
+  function paintBg() {
+    const c = cv.bg;
+    c.clearRect(0, 0, 280, 420);
+    // studio falloff: a warm pool of light behind the figure, fading to the ground
+    const g = c.createRadialGradient(140, 150, 20, 140, 210, 240);
+    g.addColorStop(0, '#2B2427'); g.addColorStop(0.55, '#19151A'); g.addColorStop(1, '#0E0E18');
+    c.fillStyle = g; c.fillRect(-20, -20, 320, 460);
+    // floor shadow
+    const f = c.createRadialGradient(140, 408, 4, 140, 408, 90);
+    f.addColorStop(0, 'rgba(0,0,0,.6)'); f.addColorStop(1, 'rgba(0,0,0,0)');
+    c.save(); c.translate(140, 408); c.scale(1, 0.09); c.translate(-140, -408);
+    c.fillStyle = f; c.beginPath(); c.arc(140, 408, 90, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+
+  function fillPath(c, p, style) {
+    c.fillStyle = style; c.fill(p);
+  }
+
+  function paintBody(view, breath) {
+    const c = cv.body;
+    c.clearRect(0, 0, 280, 420);
+    c.save();
+    c.translate(140, 410); c.scale(breath, breath); c.translate(-140, -410);
+    // base volumes, both sides
+    c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 10; c.shadowOffsetY = 5;
+    for (const k of Object.keys(BPATH)) fillPath(c, BPATH[k], clay());
+    c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+    // mirrored limbs
+    for (const k of ['arm', 'hand', 'thigh', 'shin', 'foot']) {
+      c.save(); c.transform(...MIR); fillPath(c, BPATH[k], clay()); c.restore();
+    }
+    // neutral muscle volumes: contact shadow where the form meets its neighbour
+    const drawNeutral = (id, mirror) => {
+      c.save();
+      if (mirror) c.transform(...MIR);
+      c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 6; c.shadowOffsetX = 1; c.shadowOffsetY = 2;
+      fillPath(c, PATH[id], claySoft());
+      c.shadowColor = 'transparent';
+      specular(id, 0.14);
+      c.restore();
+    };
+    for (const id of CENTER[view]) drawNeutral(id, false);
+    for (const id of SYM[view]) { drawNeutral(id, false); drawNeutral(id, true); }
+    for (const id of LEGS[view]) { drawNeutral(id, false); drawNeutral(id, true); }
+    c.restore();
+  }
+
+  function specular(id, alpha) {
+    // soft white bloom at the light-facing side, clipped to the form
+    const c = cv.body;
+    const a = ANCHOR[id];
+    if (!a) return;
+    c.save();
+    c.clip(PATH[id]);
+    const g = c.createRadialGradient(a[0] - 4, a[1] - 6, 1, a[0] - 4, a[1] - 6, 16);
+    g.addColorStop(0, `rgba(255,236,220,${alpha})`); g.addColorStop(1, 'rgba(255,236,220,0)');
+    c.fillStyle = g; c.fillRect(a[0] - 30, a[1] - 30, 60, 60);
+    c.restore();
+  }
+
+  function paintGlow(view, t, breath, pulse) {
+    const c = cv.glow;
+    c.clearRect(0, 0, 280, 420);
+    c.save();
+    c.translate(140, 410); c.scale(breath, breath); c.translate(-140, -410);
+    for (const m of MUSCLES) {
+      if (m.view !== view) continue;
+      const delay = SEV_DELAY[m.status];
+      const k = reveal(t, delay);
+      if (k <= 0) continue;
+      const rgb = COL[m.status].join(',');
+      // subject-left is viewer-right in front and viewer-left in back, so back-view legs are mirrored
+      const mirror = view === 'back';
+      const p = pulseFactor(m.status, pulse);
+      c.save();
+      if (mirror) c.transform(...MIR);
+      c.globalAlpha = k;
+      // colour wash across the whole form, inside the clay
+      c.save(); c.clip(PATH[m.id]);
+      c.globalCompositeOperation = 'color';
+      c.fillStyle = `rgba(${rgb},.62)`; c.fillRect(0, 0, 280, 420);
+      c.globalCompositeOperation = 'screen';
+      const a = ANCHOR[m.id];
+      const g = c.createRadialGradient(a[0], a[1], 1, a[0], a[1], 34);
+      g.addColorStop(0, `rgba(${rgb},${0.55 * p})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = g; c.fillRect(a[0] - 40, a[1] - 40, 80, 80);
+      c.restore();
+      // edge: a thin line in the status colour so the muscle outline survives at 280 px
+      c.strokeStyle = `rgba(${rgb},${0.85 * p + 0.15})`;
+      c.lineWidth = 1.2;
+      c.stroke(PATH[m.id]);
+      c.restore();
+    }
+    c.restore();
+  }
+
+  function reveal(t, delay) {
+    if (reduce) return 1;
+    if (t == null) return 1;
+    const k = (t - delay) / 500;
+    return Math.max(0, Math.min(1, k));
+  }
+
+  function pulseFactor(status, ms) {
+    if (!PERIOD[status]) return 1;
+    const s = 0.5 + 0.5 * Math.sin((ms / PERIOD[status]) * Math.PI * 2);
+    return 0.62 + 0.38 * s;
+  }
+
+  /* ── labels: HTML text over the canvas, with leader lines ─────────────── */
+  function labels(view, shown) {
+    // rebuilt only when the side changes; the fade is a class toggle on the container
+    const tags = document.getElementById('tags');
+    tags.innerHTML = '';
+    const lines = [];
+    for (const m of MUSCLES) {
+      if (m.view !== view) continue;
+      const at = TAG_AT[view][m.id];
+      if (!at) continue;
+      const el = document.createElement('div');
+      el.className = `tag ${at.side === 'r' ? 'r' : 'l'}`;
+      el.style.left = at.x + 'px';
+      el.style.top = (at.y - 6) + 'px';
+      el.innerHTML = `${ABBR[m.id]}<b>${WORD[m.status]}</b>`;
+      tags.appendChild(el);
+      lines.push(`<line class="lead" x1="${at.lx}" y1="${at.ly}" x2="${at.side === 'r' ? at.x - 4 : at.x + 4}" y2="${at.y}"/>`);
+    }
+    tags.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true">${lines.join('')}</svg>`);
+    tags.classList.toggle('shown', shown);
+  }
+
+  /* ── loop ─────────────────────────────────────────────────────────────── */
+  function frame(now) {
+    if (revealStart == null) revealStart = now;
+    const t = now - revealStart;
+    // ease the pointer, then move each layer by its depth
+    eased.x += (pointer.x - eased.x) * 0.08;
+    eased.y += (pointer.y - eased.y) * 0.08;
+    for (const key of Object.keys(layers)) {
+      const d = DEPTH[key];
+      layers[key].style.transform = `translate(${(eased.x * 6 * d).toFixed(2)}px, ${(eased.y * 3 * d).toFixed(2)}px)`;
+    }
+    const breath = reduce ? 1 : 1 + 0.0075 * Math.sin((now / 6000) * Math.PI * 2);
+    paintBody(side, breath);
+    paintGlow(side, t, breath, reduce ? 0 : now);
+    if (!reduce && (t < 1200 || eased.x !== pointer.x || Math.abs(eased.x - pointer.x) > 0.001 || hasPulse())) {
+      raf = requestAnimationFrame(frame);
+    } else {
+      raf = 0;
+    }
+  }
+
+  function hasPulse() {
+    return MUSCLES.some((m) => m.view === side && PERIOD[m.status]);
+  }
+
+  function kick() {
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
+  /* ── controls ─────────────────────────────────────────────────────────── */
+  function ariaFor(v) {
+    const parts = [v === 'front' ? 'Front' : 'Back'];
+    for (const m of MUSCLES) if (m.view === v) parts.push(`${m.name} ${WORD[m.status].toLowerCase()}`);
+    return parts.join('. ') + '.';
+  }
+
+  function legend() {
+    const used = new Set(MUSCLES.map((m) => m.status));
+    document.getElementById('legend').innerHTML = ['green', 'amber', 'red']
+      .filter((st) => used.has(st))
+      .map((st) => `<span><i class="dot dot--${st}" aria-hidden="true"></i>${WORD[st]}</span>`).join('');
+  }
+
+  function showLabels(delay) {
+    clearTimeout(showLabels.timer);
+    showLabels.timer = setTimeout(() => document.getElementById('tags').classList.add('shown'), delay);
+  }
+
+  function setSide(next) {
+    side = next;
+    document.getElementById('btn-front').setAttribute('aria-pressed', String(side === 'front'));
+    document.getElementById('btn-back').setAttribute('aria-pressed', String(side === 'back'));
+    stage.setAttribute('aria-label', ariaFor(side));
+    const first = !played[side];
+    played[side] = true;
+    // reveal plays once per view; a side seen before shows its final frame
+    revealStart = first ? null : -1e9;
+    labels(side, false);
+    showLabels(first && !reduce ? 700 : 0);
+    kick();
+  }
+
+  function replay() {
+    revealStart = null;
+    labels(side, false);
+    showLabels(reduce ? 0 : 700);
+    kick();
+  }
+
+  stage.addEventListener('pointermove', (e) => {
+    const r = stage.getBoundingClientRect();
+    pointer.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
+    pointer.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
+    kick();
+  });
+  stage.addEventListener('pointerleave', () => { pointer = { x: 0, y: 0 }; kick(); });
+  document.getElementById('btn-front').addEventListener('click', () => setSide('front'));
+  document.getElementById('btn-back').addEventListener('click', () => setSide('back'));
+  document.getElementById('replay').addEventListener('click', replay);
+
+  paintBg();
+  legend();
+  stage.setAttribute('aria-label', ariaFor(side));
+  setSide('front');
+})();
+</script>
+</body>
+</html>

@@ -473,9 +473,12 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith(('/auth', '/history', '/save')):
         response.headers['Cache-Control'] = 'no-store'
+    # 'wasm-unsafe-eval' is not 'unsafe-eval': it lets the muscle mesh be
+    # decompressed by the meshopt decoder, and nothing else. Inline script is
+    # still refused, so vendor modules import by relative path.
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; img-src 'self' data:; media-src 'self'; "
-        "style-src 'self'; script-src 'self'; connect-src 'self'; "
+        "style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; "
         "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'no-referrer'

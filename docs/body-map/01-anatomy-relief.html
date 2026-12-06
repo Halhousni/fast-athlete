@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01 Anatomy relief — On the body</title>
+<style>
+  :root{
+    --bg:#0E0E18; --surface:#16161F; --raised:#1E1E29; --line:#2A2A38; --line-strong:#6E6E85;
+    --text:#F2EFE8; --text-2:#B9B6C4; --text-3:#8A8798;
+    --ok:#3FE0A8; --warn:#F6B73C; --bad:#F2505F; --grey:#7A7885;
+    --light:#FFF6E6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+  .spec{border-left:2px solid var(--line-strong);padding:2px 0 2px 14px;margin:0 0 22px;color:var(--text-2);font-size:13px}
+  .spec b{color:var(--text);font-weight:600}
+  .spec dl{display:grid;grid-template-columns:76px 1fr;gap:2px 10px;margin:10px 0 0}
+  .spec dt{color:var(--text-3);font-size:12px;letter-spacing:.02em}
+  .spec dd{margin:0}
+
+  .card{width:312px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
+    border-radius:6px;padding:16px;display:grid;gap:12px}
+  .card h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .seg{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+  .seg button{border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--text-2);
+    padding:6px 14px;border-radius:999px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+  .seg button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+  .widths{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+  .widths button{border:0;background:none;color:var(--text-3);font:inherit;font-size:11px;
+    font-variant-numeric:tabular-nums;padding:5px 9px;border-radius:999px;cursor:pointer}
+  .widths button[aria-pressed="true"]{background:var(--surface);color:var(--text-2)}
+
+  .mapwrap{position:relative;margin:0 auto;width:280px;max-width:100%;height:420px}
+  .mapwrap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  .legend{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .dot--ok{background:var(--ok)} .dot--warn{background:var(--warn)} .dot--bad{background:var(--bad)}
+  .dot--grey{background:var(--grey)}
+
+  .measured{display:grid;gap:4px;font-size:12px;color:var(--text-2);
+    border-top:1px solid var(--line);padding-top:10px}
+  .measured div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .measured .name{display:flex;align-items:center;gap:7px}
+  .measured .word{color:var(--text-3);font-variant-numeric:tabular-nums}
+  .foot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-3)}
+  .foot button{border:0;background:none;color:var(--text-3);font:inherit;cursor:pointer;
+    text-decoration:underline;text-underline-offset:3px;padding:2px 0}
+  .foot button:hover{color:var(--text)}
+  body.embed{padding:0;min-height:0;background:var(--surface)}
+  body.embed .wrap{padding:0;max-width:none}
+  body.embed .spec{display:none}
+  body.embed .card{border:0;border-radius:0;margin:0;width:312px}
+
+  /* motion */
+  .status path{opacity:0;animation:reveal .55s ease-out forwards}
+  .status path.pulse{animation:reveal .55s ease-out forwards, breathe var(--period,4s) ease-in-out 1s infinite}
+  @keyframes reveal{from{opacity:0}to{opacity:.62}}
+  @keyframes breathe{0%,100%{opacity:.66}50%{opacity:.42}}
+  @media (prefers-reduced-motion: reduce){
+    .status path,.status path.pulse{animation:none;opacity:.62}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="spec">
+    <b>01 · Anatomy relief</b> — the real muscle outlines, lit as a shallow sculpt.
+    <dl>
+      <dt>Idea</dt><dd>Each muscle is a raised form under one warm key light; fatigue is a tint that lives in the surface, not a sticker on top.</dd>
+      <dt>Cool</dt><dd>Reads as a lit model rather than a diagram, and the anatomy is the shipped artwork, so it is correct.</dd>
+      <dt>Cost</dt><dd>~26 KB of SVG plus the 47 KB anatomy table; CPU filters, no GPU or WebGL; static once painted, so it holds up on a phone; degrades to flat filled paths where filters are unsupported.</dd>
+    </dl>
+  </section>
+
+  <main class="card" id="card">
+    <h2>On the body</h2>
+    <div class="row">
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" data-side="front" aria-pressed="true">Front</button>
+        <button type="button" data-side="back" aria-pressed="false">Back</button>
+      </div>
+      <div class="widths" role="group" aria-label="Preview width">
+        <button type="button" data-w="280" aria-pressed="true">280</button>
+        <button type="button" data-w="390" aria-pressed="false">390</button>
+      </div>
+    </div>
+
+    <div class="mapwrap" id="mapwrap"></div>
+
+    <div class="legend" id="legend"></div>
+    <div class="measured" id="measured"></div>
+    <div class="foot"><span>Measured muscles only</span><button type="button" id="replay">Replay</button></div>
+  </main>
+</div>
+
+<script src="anatomy.js"></script>
+<script>
+(() => {
+  const A = window.FAST_ANATOMY;
+  const NS = 'http://www.w3.org/2000/svg';
+
+  const WORDS = { green:'Low', amber:'Medium', red:'High', grey:'None' };
+  const TOKEN = { green:'var(--ok)', amber:'var(--warn)', red:'var(--bad)', grey:'var(--grey)' };
+  const DOT = { green:'ok', amber:'warn', red:'bad', grey:'grey' };
+  const RANK = { red:0, amber:1, green:2, grey:3 };
+
+  // slug -> short name for the measured list
+  const NAME = {
+    'quadriceps':'Rectus femoris', 'outer-quad':'Vastus lateralis', 'inner-quad':'Vastus medialis',
+    'tibialis':'Tibialis anterior', 'hamstring':'Hamstrings', 'calves':'Calves',
+    'gluteal':'Glutes', 'adductors':'Adductors', 'deltoids':'Deltoid', 'biceps':'Biceps',
+    'triceps':'Triceps', 'forearm':'Forearm', 'hands':'Hand', 'chest':'Chest', 'abs':'Abs',
+  };
+
+  // the sample the proposal is judged on
+  const DATA = {
+    front: { 'quadriceps':'red', 'outer-quad':'amber', 'inner-quad':'green', 'tibialis':'green' },
+    back:  { 'hamstring':'amber', 'calves':'amber', 'gluteal':'green' },
+  };
+
+  // draw order: parents first, sub-groups over them
+  const ORDER = ['chest','upper-chest','lower-chest','abs','upper-abs','lower-abs','obliques',
+    'serratus','hip-flexors','quadriceps','adductors','inner-quad','outer-quad','tibialis','calves',
+    'knees','ankles','feet','gluteal','hamstring','trapezius','neck','deltoids','front-deltoid',
+    'biceps','triceps','forearm','hands','head','hair'];
+  const rank = (slug) => { const i = ORDER.indexOf(slug); return i < 0 ? 99 : i; };
+
+  const PERIOD = { red:'2.6s', amber:'3.8s', green:'6s' };
+
+  function pathsOf(muscle) {
+    return [...(muscle.common||[]), ...(muscle.left||[]), ...(muscle.right||[])];
+  }
+
+  function build(side) {
+    const list = (side === 'front' ? A.front : A.back).slice().sort((a,b) => rank(a.slug) - rank(b.slug));
+    const vb = A.viewBox[side];
+
+    const svg = document.createElementNS(NS,'svg');
+    svg.setAttribute('viewBox', vb);
+    svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+    svg.setAttribute('role','img');
+    svg.setAttribute('aria-label', ariaFor(side));
+
+    const defs = document.createElementNS(NS,'defs');
+    defs.innerHTML = `
+      <filter id="relief" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="5.5" result="b"/>
+        <feDiffuseLighting in="b" surfaceScale="7" diffuseConstant="1.22" lighting-color="#FFF3DC" result="diff">
+          <fePointLight x="120" y="260" z="430"/>
+        </feDiffuseLighting>
+        <feComposite in="diff" in2="SourceAlpha" operator="in" result="diffIn"/>
+        <feBlend in="SourceGraphic" in2="diffIn" mode="multiply" result="base"/>
+        <feSpecularLighting in="b" surfaceScale="7" specularConstant=".85" specularExponent="22" lighting-color="#FFF6E6" result="spec">
+          <fePointLight x="120" y="260" z="430"/>
+        </feSpecularLighting>
+        <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn"/>
+        <feComposite in="base" in2="specIn" operator="arithmetic" k1="0" k2="1" k3=".7" k4="0"/>
+      </filter>
+      <filter id="spec" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="5.5" result="b"/>
+        <feSpecularLighting in="b" surfaceScale="7" specularConstant=".9" specularExponent="22" lighting-color="#FFF6E6" result="s">
+          <fePointLight x="120" y="260" z="430"/>
+        </feSpecularLighting>
+        <feComposite in="s" in2="SourceAlpha" operator="in"/>
+      </filter>
+      <filter id="shell" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="9" result="d"/>
+        <feGaussianBlur in="d" stdDeviation="5" result="db"/>
+        <feDiffuseLighting in="db" surfaceScale="9" diffuseConstant="1.4" lighting-color="#FFF3DC" result="dl">
+          <fePointLight x="140" y="200" z="500"/>
+        </feDiffuseLighting>
+        <feComposite in="dl" in2="db" operator="in" result="dlIn"/>
+        <feBlend in="SourceGraphic" in2="dlIn" mode="multiply"/>
+      </filter>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="6"/>
+      </filter>
+    `;
+    svg.appendChild(defs);
+
+    // The shell is the body envelope. It always comes from the front set: the
+    // back set is muscle outlines only, and dilating them leaves a hole in the
+    // torso. Both views share the same 727x1280 frame, offset by 718 in x.
+    const shell = document.createElementNS(NS,'g');
+    shell.setAttribute('filter','url(#shell)');
+    if (side === 'back') shell.setAttribute('transform','translate(718 0)');
+    for (const m of A.front) for (const d of pathsOf(m)) {
+      const ps = document.createElementNS(NS,'path');
+      ps.setAttribute('d', d); ps.setAttribute('fill', '#3A3629');
+      shell.appendChild(ps);
+    }
+
+    const muscles = document.createElementNS(NS,'g');
+    muscles.setAttribute('filter','url(#relief)');
+    const glow = document.createElementNS(NS,'g');
+    glow.setAttribute('filter','url(#glow)');
+    const tint = document.createElementNS(NS,'g');
+    tint.setAttribute('class','status');
+    const spec = document.createElementNS(NS,'g');
+    spec.setAttribute('filter','url(#spec)');
+    spec.setAttribute('opacity','.25');
+    spec.style.mixBlendMode = 'screen';
+
+    for (const m of list) {
+      const ds = pathsOf(m);
+      if (!ds.length) continue;
+      const colour = (DATA[side] || {})[m.slug];
+      const isHead = (m.slug === 'head' || m.slug === 'hair');
+      for (const d of ds) {
+        const pm = document.createElementNS(NS,'path');
+        pm.setAttribute('d', d);
+        pm.setAttribute('fill', isHead ? '#3A3629' : '#8C8067');
+        if (!isHead) {
+          pm.setAttribute('stroke', colour ? '#14131A' : '#211F18');
+          pm.setAttribute('stroke-width','0.5');
+          pm.setAttribute('stroke-opacity', colour ? '1' : '.5');
+          pm.style.vectorEffect = 'non-scaling-stroke';
+        }
+        muscles.appendChild(pm);
+
+        if (colour) {
+          const pg = document.createElementNS(NS,'path');
+          pg.setAttribute('d', d); pg.setAttribute('fill', TOKEN[colour]);
+          pg.setAttribute('opacity','.3');
+          glow.appendChild(pg);
+
+          const pt = document.createElementNS(NS,'path');
+          pt.setAttribute('d', d); pt.setAttribute('fill', TOKEN[colour]);
+          pt.style.mixBlendMode = 'color';
+          pt.style.opacity = '0';
+          pt.style.animationDelay = (RANK[colour] * 110) + 'ms';
+          if (colour !== 'green') { pt.classList.add('pulse'); pt.style.setProperty('--period', PERIOD[colour]); }
+          tint.appendChild(pt);
+        }
+      }
+    }
+
+    svg.append(shell, glow, muscles, tint, spec);
+    return svg;
+  }
+
+  function ariaFor(side) {
+    const rows = Object.entries(DATA[side]).map(([slug, c]) => `${NAME[slug] || slug} ${WORDS[c].toLowerCase()}`);
+    return `${side === 'front' ? 'Front' : 'Back'} view of the body. Measured: ${rows.join(', ')}.`;
+  }
+
+  function render(side, width) {
+    const wrap = document.getElementById('mapwrap');
+    wrap.replaceChildren(build(side));
+    wrap.style.width = width + 'px';
+    wrap.style.height = Math.round(width * 1.5) + 'px';
+
+    const measured = document.getElementById('measured');
+    measured.replaceChildren();
+    const rows = Object.entries(DATA[side]).sort((a,b) => RANK[a[1]] - RANK[b[1]]);
+    for (const [slug, c] of rows) {
+      const row = document.createElement('div');
+      row.innerHTML = `<span class="name"><i class="dot dot--${DOT[c]}"></i>${NAME[slug] || slug}</span>
+                       <span class="word">${WORDS[c]}</span>`;
+      measured.appendChild(row);
+    }
+
+    const legend = document.getElementById('legend');
+    legend.replaceChildren();
+    for (const c of ['green','amber','red']) {
+      if (!rows.some(r => r[1] === c)) continue;
+      const s = document.createElement('span');
+      s.innerHTML = `<i class="dot dot--${DOT[c]}"></i>${WORDS[c]}`;
+      legend.appendChild(s);
+    }
+  }
+
+  let side = 'front', width = 280;
+  for (const b of document.querySelectorAll('.seg button')) {
+    b.addEventListener('click', () => {
+      side = b.dataset.side;
+      document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      render(side, width);
+    });
+  }
+  for (const b of document.querySelectorAll('.widths button')) {
+    b.addEventListener('click', () => {
+      width = +b.dataset.w;
+      document.querySelectorAll('.widths button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      render(side, width);
+    });
+  }
+  document.getElementById('replay').addEventListener('click', () => render(side, width));
+
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+  render(side, width);
+})();
+</script>
+</body>
+</html>

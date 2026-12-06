@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02 Clay render: On the body</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--raised:#1E1E29;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8;--warn:#F6B73C;--bad:#F2505F;--grey:#7A7885;--radius:3px;--radius-card:6px;--k:1}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100vh}
+.spec{width:312px;max-width:100%;font-size:12px;color:var(--text-2);line-height:1.5;border-left:2px solid var(--line-strong);padding:2px 0 2px 10px}
+.spec h1{font-size:15px;color:var(--text);margin:0 0 4px;font-weight:600}
+.spec p{margin:0 0 6px}
+.spec b{color:var(--text-3);font-weight:500}
+body.embed{padding:0;min-height:0}body.embed .spec{display:none}
+.card{width:calc(var(--W,280px) + 34px);max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:16px;display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.segmented{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+.segmented[hidden]{display:none}
+.segmented button{font:inherit;font-size:13px;background:none;border:0;color:var(--text-2);padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.wrap{position:relative;width:var(--W,280px);height:calc(var(--W,280px) * 1.5);margin:0 auto;touch-action:pan-y}
+.stage,.leads{position:absolute;inset:0;width:100%;height:100%}
+.leads{pointer-events:none;overflow:visible}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;font-size:calc(10px * var(--k));line-height:1.2;color:var(--text-2);white-space:nowrap;opacity:1}
+.lab b{display:block;font-weight:600}
+.lab[data-st="green"] b{color:var(--ok)}.lab[data-st="amber"] b{color:var(--warn)}.lab[data-st="red"] b{color:var(--bad)}
+.wrap.playing .lab{animation:fadeIn .4s .7s both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap;align-items:center;min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.foot{display:flex;justify-content:space-between;align-items:center}
+.note{font-size:12px;color:var(--text-3)}
+.replay{font:inherit;font-size:12px;background:none;border:0;color:var(--text-2);cursor:pointer;padding:4px 6px;min-height:28px}
+.replay:hover{color:var(--text)}
+@media (prefers-reduced-motion: reduce){.wrap.playing .lab{animation:none!important}}
+</style>
+</head>
+<body>
+
+<section class="spec" aria-label="Concept specification">
+  <h1>02 Clay render</h1>
+  <p>Idea: a painted clay maquette on a 2D canvas. The anatomy asset's muscles are shaded as soft volumes with a key light from the upper left, contact shadows where forms meet, and layers that shift a little with the pointer.</p>
+  <p>Cool: it is warm and physical, closer to a photographed sculpt than a render. Measured muscles keep their status colour over the clay, so the reading stays clear.</p>
+  <p><b>Cost.</b> About 16 KB for this file, plus the 46 KB anatomy asset. GPU load is low: five pre-drawn layers, composited each frame with three offsets. CPU cost is the shadow blur on about 100 paths, paid once per view and size. Mobile risk is low to moderate; the per-frame cost is five drawImage calls. Fallback: without canvas the card shows the legend and the labels text only, with the figure missing; the spec does not claim more.</p>
+</section>
+
+<main class="card" aria-labelledby="ob-title">
+  <h2 id="ob-title">On the body</h2>
+  <div class="bar">
+    <div class="segmented" id="side" role="group" aria-label="Body side">
+      <button type="button" id="btn-front" aria-pressed="true">Front</button>
+      <button type="button" id="btn-back" aria-pressed="false">Back</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Preview width">
+      <button type="button" id="w280" aria-pressed="true">280</button>
+      <button type="button" id="w390" aria-pressed="false">390</button>
+    </div>
+  </div>
+  <div class="wrap" id="wrap">
+    <canvas id="stage" class="stage" role="img" tabindex="0" aria-label="" width="280" height="420"></canvas>
+    <svg class="leads" id="leads" aria-hidden="true"></svg>
+    <div class="labels" id="labels"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="foot">
+    <span class="note">Measured muscles only</span>
+    <button type="button" class="replay" id="replay">Replay</button>
+  </div>
+</main>
+
+<script src="anatomy.js"></script>
+<script>
+(function () {
+  'use strict';
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+
+  const A = window.FAST_ANATOMY;
+  const NS = 'http://www.w3.org/2000/svg';
+  const VB = { front: A.viewBox.front.split(' ').map(Number), back: A.viewBox.back.split(' ').map(Number) };
+
+  /* sample state: slug = asset muscle key; the asset "left" paths carry the status */
+  const MEAS = [
+    { slug: 'outer-quad', name: 'Vastus lateralis', short: 'Vastus lat.', view: 'front', status: 'red' },
+    { slug: 'inner-quad', name: 'Vastus medialis', short: 'Vastus med.', view: 'front', status: 'green' },
+    { slug: 'quadriceps', name: 'Rectus femoris', short: 'Rectus fem.', view: 'front', status: 'green' },
+    { slug: 'tibialis', name: 'Tibialis anterior', short: 'Tib. ant.', view: 'front', status: 'green' },
+    { slug: 'calves', name: 'Gastrocnemius and soleus', short: 'Calf', view: 'back', status: 'amber' },
+    { slug: 'hamstring', name: 'Biceps femoris and semitendinosus', short: 'Hamstring', view: 'back', status: 'amber' },
+  ];
+  const WORD = { green: 'Low', amber: 'Medium', red: 'High' };
+  const COL = { green: '#3FE0A8', amber: '#F6B73C', red: '#F2505F' };
+  const SEV_DELAY = { red: 0, amber: 120, green: 240 };
+  const PERIOD = { red: 1.2, amber: 2.6, green: 0 }; // pulse periods in seconds; 0 = steady
+  const DEPTH = { shadow: 1.5, shell: 3, meas: 4.5, spec: 6 }; // CSS px of pointer shift per layer
+
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const views = ['front', 'back'].filter((v) => MEAS.some((m) => m.view === v));
+  let side = views[0];
+  const wrap = document.getElementById('wrap');
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const newLayer = () => { const c = document.createElement('canvas'); return { c, x: c.getContext('2d') }; };
+  const layers = { bg: newLayer(), shadow: newLayer(), shell: newLayer(), spec: newLayer(), meas: newLayer() };
+
+  let W = 280, H = 420, sc = 1, ox = 0, oy = 0, vb = VB.front;
+  let t0 = performance.now();
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  const cache = {};
+
+  /* items for one view: Path2D, bounding box in sprite units, measured status */
+  function items(view) {
+    if (cache[view]) return cache[view];
+    const out = [];
+    for (const m of A[view]) {
+      const me = MEAS.find((x) => x.view === view && x.slug === m.slug);
+      for (const k of ['common', 'left', 'right']) {
+        for (const d of m[k]) out.push({ d, p: new Path2D(d), slug: m.slug, st: me && k === 'left' ? me.status : null, b: null });
+      }
+    }
+    // bounding boxes from a hidden SVG, so the painted shapes match the label anchors
+    const hid = document.createElementNS(NS, 'svg');
+    hid.setAttribute('width', '0'); hid.setAttribute('height', '0');
+    hid.style.cssText = 'position:absolute;visibility:hidden';
+    document.body.appendChild(hid);
+    for (const it of out) {
+      const pe = document.createElementNS(NS, 'path');
+      pe.setAttribute('d', it.d);
+      hid.appendChild(pe);
+      const b = pe.getBBox();
+      it.b = { x: b.x, y: b.y, w: b.width, h: b.height };
+    }
+    hid.remove();
+    return (cache[view] = out);
+  }
+
+  function setMap(c) {
+    // sprite units -> canvas device pixels, letterboxed like preserveAspectRatio meet
+    c.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (ox - vb[0] * sc), DPR * (oy - vb[1] * sc));
+  }
+
+  function radial(c, x, y, r0, r1, stops) {
+    const g = c.createRadialGradient(x, y, r0, x, y, r1);
+    for (const [o, c] of stops) g.addColorStop(o, c);
+    return g;
+  }
+
+  /* static layers, drawn once per view and size */
+  function paintStatic() {
+    const it = items(side);
+    for (const key of Object.keys(layers)) {
+      layers[key].c.width = Math.round(W * DPR);
+      layers[key].c.height = Math.round(H * DPR);
+    }
+    const bg = layers.bg.x;
+    bg.setTransform(DPR, 0, 0, DPR, 0, 0);
+    bg.fillStyle = radial(bg, W / 2, H * 0.42, 0, H * 0.78, [[0, '#1F1F2B'], [0.6, '#15151E'], [1, '#0B0B14']]);
+    bg.fillRect(0, 0, W, H);
+
+    // shadow layer: ground contact shadow and the cast shadow of the shell
+    const sh = layers.shadow.x;
+    sh.setTransform(DPR, 0, 0, DPR, 0, 0);
+    sh.save();
+    sh.translate(W / 2, H * 0.935);
+    sh.scale(1, 0.07);
+    sh.fillStyle = radial(sh, 0, 0, 0, W * 0.42, [[0, 'rgba(0,0,0,.6)'], [1, 'rgba(0,0,0,0)']]);
+    sh.beginPath(); sh.arc(0, 0, W * 0.42, 0, Math.PI * 2); sh.fill();
+    sh.restore();
+    setMap(sh);
+    sh.shadowColor = 'rgba(0,0,0,.6)';
+    sh.shadowBlur = 16 * DPR;
+    sh.shadowOffsetX = 6 * DPR;
+    sh.shadowOffsetY = 10 * DPR;
+    sh.fillStyle = '#000';
+    for (const i of it) { sh.lineWidth = 18; sh.lineJoin = 'round'; sh.strokeStyle = '#000'; sh.stroke(i.p); sh.fill(i.p); }
+
+    // shell layer: the body as one clay volume (silhouette is the asset dilated by 9 units)
+    const sl = layers.shell.x;
+    setMap(sl);
+    const [vx, vy, vw, vh] = vb;
+    const shellGrad = sl.createLinearGradient(vx + vw * 0.25, vy, vx + vw * 0.7, vy + vh);
+    shellGrad.addColorStop(0, '#E2C2A4');
+    shellGrad.addColorStop(0.5, '#B98D70');
+    shellGrad.addColorStop(1, '#7A5644');
+    sl.fillStyle = shellGrad;
+    sl.strokeStyle = shellGrad;
+    for (const i of it) { sl.lineWidth = 18; sl.lineJoin = 'round'; sl.stroke(i.p); sl.fill(i.p); }
+
+    // neutral muscles: each a volume with its own highlight, casting a small shadow
+    for (const i of it) {
+      if (i.st) continue;
+      const { x, y, w, h } = i.b;
+      const g = sl.createRadialGradient(x + w * 0.38, y + h * 0.32, 0, x + w * 0.38, y + h * 0.32, Math.max(w, h) * 0.75);
+      g.addColorStop(0, '#F3D6BA'); g.addColorStop(0.6, '#CCA384'); g.addColorStop(1, '#8E6750');
+      sl.save();
+      sl.shadowColor = 'rgba(40,18,8,.55)';
+      sl.shadowBlur = 6 * DPR; sl.shadowOffsetX = 2 * DPR; sl.shadowOffsetY = 3 * DPR;
+      sl.fillStyle = g; sl.fill(i.p);
+      sl.restore();
+      sl.lineWidth = 0.9; sl.strokeStyle = 'rgba(74,48,38,.5)'; sl.stroke(i.p);
+    }
+
+    // specular and form shading: one key light from the upper left
+    const sp = layers.spec.x;
+    setMap(sp);
+    for (const i of it) {
+      const { x, y, w, h } = i.b;
+      sp.save();
+      sp.clip(i.p);
+      sp.fillStyle = radial(sp, x + w * 0.3, y + h * 0.22, 0, Math.max(w, h) * 0.5, [[0, 'rgba(255,240,225,.42)'], [1, 'rgba(255,240,225,0)']]);
+      sp.fillRect(x, y, w, h);
+      sp.fillStyle = radial(sp, x + w * 0.8, y + h * 0.85, 0, Math.max(w, h) * 0.6, [[0, 'rgba(20,8,4,.3)'], [1, 'rgba(20,8,4,0)']]);
+      sp.fillRect(x, y, w, h);
+      sp.restore();
+    }
+  }
+
+  /* measured layer: redrawn each frame so reveal and pulse can animate */
+  function paintMeasured(now) {
+    const mc = layers.meas.x;
+    mc.setTransform(1, 0, 0, 1, 0, 0);
+    mc.clearRect(0, 0, layers.meas.c.width, layers.meas.c.height);
+    setMap(mc);
+    const t = (now - t0) / 1000;
+    for (const i of items(side)) {
+      if (!i.st) continue;
+      const delay = SEV_DELAY[i.st] / 1000;
+      const a = reduce ? 1 : Math.min(1, Math.max(0, (t - delay) / 0.5));
+      if (a <= 0) continue;
+      const per = PERIOD[i.st];
+      const f = per && !reduce ? (i.st === 'red' ? 0.7 + 0.3 * Math.sin(2 * Math.PI * t / per) : 0.8 + 0.2 * Math.sin(2 * Math.PI * t / per)) : 1;
+      const col = COL[i.st];
+      const { x, y, w, h } = i.b;
+      mc.save();
+      mc.globalAlpha = a;
+      mc.shadowColor = col;
+      mc.shadowBlur = 16 * DPR * f;
+      mc.fillStyle = col;
+      mc.globalAlpha = a * 0.5 * f;
+      mc.fill(i.p);
+      mc.shadowBlur = 0;
+      mc.globalAlpha = a;
+      mc.fillStyle = radial(mc, x + w * 0.42, y + h * 0.36, 0, Math.max(w, h) * 0.7,
+        [[0, hexA(col, 0.9)], [0.7, hexA(col, 0.45)], [1, hexA(col, 0.2)]]);
+      mc.fill(i.p);
+      mc.strokeStyle = col;
+      mc.lineWidth = 2.6;
+      mc.lineJoin = 'round';
+      mc.stroke(i.p);
+      mc.restore();
+    }
+  }
+
+  function hexA(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+  }
+
+  /* composite the layers with a breath and a pointer offset per depth */
+  function compose(now) {
+    const t = (now - t0) / 1000;
+    const breath = reduce ? 1 : 1 + 0.0075 * Math.sin(2 * Math.PI * t / 6);
+    const gx = W / 2, gy = H * 0.935;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(layers.bg.c, 0, 0);
+    for (const key of ['shadow', 'shell', 'meas', 'spec']) {
+      const dx = pointer.x * DEPTH[key] * DPR;
+      const dy = pointer.y * DEPTH[key] * DPR;
+      ctx.save();
+      ctx.translate(gx * DPR + dx, gy * DPR + dy);
+      ctx.scale(breath, breath);
+      ctx.translate(-gx * DPR, -gy * DPR);
+      ctx.drawImage(layers[key].c, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  let raf = 0;
+  function loop(now) {
+    if (!reduce) {
+      pointer.x += (pointer.tx - pointer.x) * 0.12;
+      pointer.y += (pointer.ty - pointer.y) * 0.12;
+    }
+    paintMeasured(now);
+    compose(now);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function layout() {
+    W = wrap.clientWidth;
+    H = wrap.clientHeight;
+    const k = W / 280;
+    document.documentElement.style.setProperty('--k', k);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    vb = VB[side];
+    sc = Math.min(W / vb[2], H / vb[3]);
+    ox = (W - vb[2] * sc) / 2;
+    oy = (H - vb[3] * sc) / 2;
+    paintStatic();
+    placeLabels(k);
+    paintMeasured(performance.now());
+    compose(performance.now());
+  }
+
+  /* labels in the margins, from each measured muscle's centre */
+  function placeLabels(k) {
+    const labels = document.getElementById('labels');
+    const leads = document.getElementById('leads');
+    labels.innerHTML = '';
+    leads.innerHTML = '';
+    leads.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const pts = {};
+    for (const i of items(side)) {
+      if (!i.st) continue;
+      const p = pts[i.slug] || (pts[i.slug] = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, st: i.st, slug: i.slug });
+      p.x0 = Math.min(p.x0, i.b.x); p.y0 = Math.min(p.y0, i.b.y);
+      p.x1 = Math.max(p.x1, i.b.x + i.b.w); p.y1 = Math.max(p.y1, i.b.y + i.b.h);
+    }
+    const found = [];
+    for (const m of MEAS) {
+      if (m.view !== side || !pts[m.slug]) continue;
+      const p = pts[m.slug];
+      const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2;
+      found.push({ m, x: (cx - vb[0]) * sc + ox, y: (cy - vb[1]) * sc + oy });
+    }
+    const gap = 25 * k, lh = 24 * k, pad = 6 * k;
+    const lefts = found.filter((i) => i.x < W / 2).sort((a, b) => a.y - b.y);
+    const rights = found.filter((i) => i.x >= W / 2).sort((a, b) => a.y - b.y);
+    for (const group of [lefts, rights]) {
+      let prev = -Infinity;
+      for (const it of group) { it.ly = Math.max(it.y, prev + gap); prev = it.ly; }
+      let next = Infinity;
+      for (let j = group.length - 1; j >= 0; j--) { const it = group[j]; it.ly = Math.min(it.ly, next - gap); next = it.ly; }
+    }
+    for (const it of found) {
+      const isL = it.x < W / 2;
+      const el = document.createElement('div');
+      el.className = 'lab';
+      el.dataset.st = it.m.status;
+      el.innerHTML = `${it.m.short}<b>${WORD[it.m.status]}</b>`;
+      el.style.top = `${it.ly - lh / 2}px`;
+      if (isL) el.style.left = `${pad}px`; else el.style.right = `${pad}px`;
+      labels.appendChild(el);
+      const w = el.offsetWidth;
+      const ex = isL ? pad + w + 3 * k : W - pad - w - 3 * k;
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', ex); line.setAttribute('y1', it.ly);
+      line.setAttribute('x2', it.x); line.setAttribute('y2', it.y);
+      line.setAttribute('stroke', '#8C8A94'); line.setAttribute('stroke-width', '.8');
+      leads.appendChild(line);
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', it.x); dot.setAttribute('cy', it.y); dot.setAttribute('r', 2.2 * Math.max(1, k * 0.9));
+      dot.setAttribute('fill', COL[it.m.status]);
+      leads.appendChild(dot);
+    }
+    canvas.setAttribute('aria-label', ariaFor(side));
+  }
+
+  function ariaFor(view) {
+    const parts = [view === 'front' ? 'Front' : 'Back'];
+    for (const m of MEAS) if (m.view === view) parts.push(`${m.name} ${WORD[m.status].toLowerCase()}`);
+    return parts.join('. ') + '.';
+  }
+
+  function legend() {
+    const used = new Set(MEAS.map((m) => m.status));
+    document.getElementById('legend').innerHTML = ['green', 'amber', 'red']
+      .filter((st) => used.has(st))
+      .map((st) => `<span><i class="dot" style="background:${COL[st]}" aria-hidden="true"></i>${WORD[st]}</span>`).join('');
+  }
+
+  function play() {
+    t0 = performance.now();
+    wrap.classList.remove('playing');
+    void wrap.offsetWidth;
+    if (!reduce) wrap.classList.add('playing');
+  }
+
+  const played = { front: false, back: false };
+  function render() {
+    layout();
+    if (!played[side]) { played[side] = true; play(); } else { wrap.classList.remove('playing'); t0 = performance.now() - 2000; }
+    document.getElementById('btn-front').setAttribute('aria-pressed', String(side === 'front'));
+    document.getElementById('btn-back').setAttribute('aria-pressed', String(side === 'back'));
+    if (reduce) { paintMeasured(performance.now()); compose(performance.now()); }
+  }
+
+  function setWidth(w) {
+    document.documentElement.style.setProperty('--W', `${w}px`);
+    document.getElementById('w280').setAttribute('aria-pressed', String(w === 280));
+    document.getElementById('w390').setAttribute('aria-pressed', String(w === 390));
+    layout();
+    if (reduce) { paintMeasured(performance.now()); compose(performance.now()); }
+  }
+
+  wrap.addEventListener('pointermove', (e) => {
+    const r = wrap.getBoundingClientRect();
+    pointer.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+    pointer.ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1)) * 0.5;
+  });
+  wrap.addEventListener('pointerleave', () => { pointer.tx = 0; pointer.ty = 0; });
+
+  if (views.length < 2) document.getElementById('side').hidden = true;
+  document.getElementById('btn-front').addEventListener('click', () => { side = 'front'; render(); });
+  document.getElementById('btn-back').addEventListener('click', () => { side = 'back'; render(); });
+  document.getElementById('w280').addEventListener('click', () => setWidth(280));
+  document.getElementById('w390').addEventListener('click', () => setWidth(390));
+  document.getElementById('replay').addEventListener('click', play);
+
+  legend();
+  document.documentElement.style.setProperty('--W', '280px');
+  canvas.setAttribute('aria-label', ariaFor(side));
+  layout();
+  played[side] = true;
+  play();
+  if (reduce) { paintMeasured(performance.now()); compose(performance.now()); }
+  else raf = requestAnimationFrame(loop);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+})();
+</script>
+</body>
+</html>

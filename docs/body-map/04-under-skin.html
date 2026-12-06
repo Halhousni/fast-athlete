@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 Under skin: On the body</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--raised:#1E1E29;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8;--warn:#F6B73C;--bad:#F2505F;--grey:#7A7885;--radius:3px;--radius-card:6px;--k:1}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100vh}
+.spec{width:312px;max-width:100%;font-size:12px;color:var(--text-2);line-height:1.5;border-left:2px solid var(--line-strong);padding:2px 0 2px 10px}
+.spec h1{font-size:15px;color:var(--text);margin:0 0 4px;font-weight:600}
+.spec p{margin:0 0 6px}
+.spec b{color:var(--text-3);font-weight:500}
+body.embed{padding:0;min-height:0}body.embed .spec{display:none}
+.card{width:calc(var(--W,280px) + 34px);max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:16px;display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.segmented{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+.segmented[hidden]{display:none}
+.segmented button{font:inherit;font-size:13px;background:none;border:0;color:var(--text-2);padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.wrap{position:relative;width:var(--W,280px);height:calc(var(--W,280px) * 1.5);margin:0 auto}
+.stage,.leads{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.leads{pointer-events:none}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;font-size:calc(10px * var(--k));line-height:1.2;color:var(--text-2);white-space:nowrap}
+.lab b{display:block;font-weight:600}
+.lab[data-st="green"] b{color:var(--ok)}.lab[data-st="amber"] b{color:var(--warn)}.lab[data-st="red"] b{color:var(--bad)}
+.legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap;align-items:center;min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.foot{display:flex;justify-content:space-between;align-items:center}
+.note{font-size:12px;color:var(--text-3)}
+.replay{font:inherit;font-size:12px;background:none;border:0;color:var(--text-2);cursor:pointer;padding:4px 6px;min-height:28px}
+.replay:hover{color:var(--text)}
+.pulse-med{animation:pulse 2.6s ease-in-out infinite}
+.pulse-high{animation:pulse 1.2s ease-in-out infinite}
+.wrap.playing .mus-m{animation:fadeIn .5s var(--d,0ms) both}
+.wrap.playing .lab{animation:fadeIn .4s .7s both}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.62}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){
+  .pulse-med,.pulse-high,.wrap.playing .mus-m,.wrap.playing .lab{animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<section class="spec" aria-label="Concept specification">
+  <h1>04 Under skin</h1>
+  <p>Idea: the muscle layer is seen through a frosted skin. The anatomy is blurred, dimmed and desaturated; the dilated body silhouette sits over it as a low-alpha skin with a faint inner rim; measured muscles are lit on top with a soft glow, so they read through the skin.</p>
+  <p>Cool: it looks like a medical visualisation you could touch. Unmeasured anatomy stays visible but quiet, and what was measured is the only bright thing on the figure.</p>
+  <p><b>Cost.</b> About 13 KB for this file, plus the 46 KB anatomy asset. GPU load is moderate: SVG blur and morphology filters over the whole figure, paid when the figure is painted, not every frame. Mobile risk is moderate because filter chains are costly on older phones. Fallback: without SVG filters the figure shows as flat fills at low contrast, and the measured muscles keep their status colour and labels.</p>
+</section>
+
+<main class="card" aria-labelledby="ob-title">
+  <h2 id="ob-title">On the body</h2>
+  <div class="bar">
+    <div class="segmented" id="side" role="group" aria-label="Body side">
+      <button type="button" id="btn-front" aria-pressed="true">Front</button>
+      <button type="button" id="btn-back" aria-pressed="false">Back</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Preview width">
+      <button type="button" id="w280" aria-pressed="true">280</button>
+      <button type="button" id="w390" aria-pressed="false">390</button>
+    </div>
+  </div>
+  <div class="wrap" id="wrap">
+    <svg id="stage" class="stage" viewBox="0 0 727 1280" role="img" tabindex="0" aria-label="">
+      <title>Body</title>
+      <defs id="defs"></defs>
+      <g id="scene"></g>
+    </svg>
+    <svg class="leads" id="leads" aria-hidden="true"></svg>
+    <div class="labels" id="labels"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="foot">
+    <span class="note">Measured muscles only</span>
+    <button type="button" class="replay" id="replay">Replay</button>
+  </div>
+</main>
+
+<script src="anatomy.js"></script>
+<script>
+(function () {
+  'use strict';
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+
+  const A = window.FAST_ANATOMY;
+  const NS = 'http://www.w3.org/2000/svg';
+  const VB = { front: A.viewBox.front.split(' ').map(Number), back: A.viewBox.back.split(' ').map(Number) };
+
+  /* sample state: slug = asset muscle key; the asset "left" paths carry the status */
+  const MEAS = [
+    { slug: 'outer-quad', name: 'Vastus lateralis', short: 'Vastus lat.', view: 'front', status: 'red' },
+    { slug: 'inner-quad', name: 'Vastus medialis', short: 'Vastus med.', view: 'front', status: 'green' },
+    { slug: 'quadriceps', name: 'Rectus femoris', short: 'Rectus fem.', view: 'front', status: 'green' },
+    { slug: 'tibialis', name: 'Tibialis anterior', short: 'Tib. ant.', view: 'front', status: 'green' },
+    { slug: 'calves', name: 'Gastrocnemius and soleus', short: 'Calf', view: 'back', status: 'amber' },
+    { slug: 'hamstring', name: 'Biceps femoris and semitendinosus', short: 'Hamstring', view: 'back', status: 'amber' },
+  ];
+  const WORD = { green: 'Low', amber: 'Medium', red: 'High' };
+  const COL = { green: '#3FE0A8', amber: '#F6B73C', red: '#F2505F' };
+  const SEV_DELAY = { red: 0, amber: 120, green: 240 };
+  const PULSE = { red: 'pulse-high', amber: 'pulse-med', green: '' };
+
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const views = ['front', 'back'].filter((v) => MEAS.some((m) => m.view === v));
+  const played = { front: false, back: false };
+  let side = views[0];
+  const wrap = document.getElementById('wrap');
+
+  /* one view: defs (filters, gradients, silhouette source) and the scene */
+  function build(view) {
+    const items = [];
+    for (const m of A[view]) {
+      const me = MEAS.find((x) => x.view === view && x.slug === m.slug);
+      for (const k of ['common', 'left', 'right']) {
+        for (const d of m[k]) items.push({ d, slug: m.slug, st: me && k === 'left' ? me.status : null });
+      }
+    }
+    let defs = `
+      <filter id="skin" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceGraphic" operator="dilate" radius="9" result="d"/>
+        <feGaussianBlur in="d" stdDeviation="2.5" result="b"/>
+        <feFlood flood-color="#C9D3E6" flood-opacity=".14" result="f"/>
+        <feComposite in="f" in2="b" operator="in" result="body"/>
+        <feMorphology in="d" operator="erode" radius="2.5" result="e"/>
+        <feComposite in="d" in2="e" operator="out" result="ring"/>
+        <feGaussianBlur in="ring" stdDeviation=".8" result="ringb"/>
+        <feFlood flood-color="#E8F0FF" flood-opacity=".5" result="rf"/>
+        <feComposite in="rf" in2="ringb" operator="in" result="rim"/>
+        <feMerge><feMergeNode in="body"/><feMergeNode in="rim"/></feMerge>
+      </filter>
+      <filter id="dim" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="1.6" result="bl"/>
+        <feColorMatrix in="bl" type="saturate" values=".2" result="ds"/>
+        <feComponentTransfer in="ds"><feFuncA type="linear" slope=".6"/></feComponentTransfer>
+      </filter>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+      <filter id="soft"><feGaussianBlur stdDeviation=".6"/></filter>`;
+    for (const st of Object.keys(COL)) {
+      defs += `<radialGradient id="belly-${st}" cx=".5" cy=".45" r=".6">
+        <stop offset="0" stop-color="${COL[st]}" stop-opacity=".95"/><stop offset=".6" stop-color="${COL[st]}" stop-opacity=".7"/><stop offset="1" stop-color="${COL[st]}" stop-opacity=".35"/></radialGradient>`;
+    }
+    defs += `<g id="allp" fill="#000">${items.map((it) => `<path d="${it.d}"/>`).join('')}</g>`;
+
+    // 1. the muscle layer, dimmed and blurred; unmeasured anatomy stays here
+    let sc = `<g class="figure">`;
+    sc += `<g filter="url(#dim)" fill="#B8AE9E" stroke="#2A2024" stroke-opacity=".6" stroke-width=".8">`;
+    for (const it of items) if (!it.st) sc += `<path d="${it.d}"/>`;
+    sc += `</g>`;
+
+    // 2. the frosted skin: dilated silhouette, low alpha, inner rim
+    sc += `<use href="#allp" filter="url(#skin)"/>`;
+
+    // 3. measured muscles, lit through the skin with a soft glow, one group per slug
+    const bySlug = {};
+    for (const it of items) if (it.st) (bySlug[it.slug] ||= []).push(it);
+    for (const slug of Object.keys(bySlug)) {
+      const ps = bySlug[slug];
+      const st = ps[0].st;
+      sc += `<g data-mm="${slug}"><g class="mus-m" style="--d:${SEV_DELAY[st]}ms"><g class="${PULSE[st]}">`
+        + `<g filter="url(#glow)">${ps.map((p) => `<path d="${p.d}" fill="${COL[st]}" fill-opacity=".85"/>`).join('')}</g>`
+        + `<g filter="url(#soft)">${ps.map((p) => `<path d="${p.d}" fill="url(#belly-${st})"/>`).join('')}</g>`
+        + ps.map((p) => `<path d="${p.d}" fill="none" stroke="${COL[st]}" stroke-width="1.4" stroke-opacity=".8" stroke-linejoin="round"/>`).join('')
+        + `</g></g></g>`;
+    }
+    sc += `</g>`;
+    return { defs, scene: sc };
+  }
+
+  function ariaFor(view) {
+    const parts = [view === 'front' ? 'Front' : 'Back'];
+    for (const m of MEAS) if (m.view === view) parts.push(`${m.name} ${WORD[m.status].toLowerCase()}`);
+    return parts.join('. ') + '.';
+  }
+
+  /* labels in the margins, from each measured muscle's bounding box */
+  function layout() {
+    const W = wrap.clientWidth;
+    const H = wrap.clientHeight;
+    const k = W / 280;
+    document.documentElement.style.setProperty('--k', k);
+    const vb = VB[side];
+    const s = Math.min(W / vb[2], H / vb[3]);
+    const ox = (W - vb[2] * s) / 2;
+    const oy = (H - vb[3] * s) / 2;
+    const labels = document.getElementById('labels');
+    const leads = document.getElementById('leads');
+    labels.innerHTML = '';
+    leads.innerHTML = '';
+    leads.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    const found = [];
+    for (const m of MEAS) {
+      if (m.view !== side) continue;
+      const g = document.querySelector(`[data-mm="${m.slug}"]`);
+      if (!g) continue;
+      const b = g.getBBox();
+      found.push({ m, x: (b.x + b.width / 2 - vb[0]) * s + ox, y: (b.y + b.height / 2 - vb[1]) * s + oy });
+    }
+
+    const gap = 25 * k, lh = 24 * k, pad = 6 * k;
+    const lefts = found.filter((i) => i.x < W / 2).sort((a, b) => a.y - b.y);
+    const rights = found.filter((i) => i.x >= W / 2).sort((a, b) => a.y - b.y);
+    for (const group of [lefts, rights]) {
+      let prev = -Infinity;
+      for (const it of group) { it.ly = Math.max(it.y, prev + gap); prev = it.ly; }
+      let next = Infinity;
+      for (let j = group.length - 1; j >= 0; j--) { const it = group[j]; it.ly = Math.min(it.ly, next - gap); next = it.ly; }
+    }
+    for (const it of found) {
+      const isL = it.x < W / 2;
+      const el = document.createElement('div');
+      el.className = 'lab';
+      el.dataset.st = it.m.status;
+      el.innerHTML = `${it.m.short}<b>${WORD[it.m.status]}</b>`;
+      el.style.top = `${it.ly - lh / 2}px`;
+      if (isL) el.style.left = `${pad}px`; else el.style.right = `${pad}px`;
+      labels.appendChild(el);
+      const w = el.offsetWidth;
+      const ex = isL ? pad + w + 3 * k : W - pad - w - 3 * k;
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', ex); line.setAttribute('y1', it.ly);
+      line.setAttribute('x2', it.x); line.setAttribute('y2', it.y);
+      line.setAttribute('stroke', '#8C8A94'); line.setAttribute('stroke-width', '.8');
+      leads.appendChild(line);
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', it.x); dot.setAttribute('cy', it.y); dot.setAttribute('r', 2.2 * Math.max(1, k * 0.9));
+      dot.setAttribute('fill', COL[it.m.status]);
+      leads.appendChild(dot);
+    }
+  }
+
+  function legend() {
+    const used = new Set(MEAS.map((m) => m.status));
+    document.getElementById('legend').innerHTML = ['green', 'amber', 'red']
+      .filter((st) => used.has(st))
+      .map((st) => `<span><i class="dot" style="background:${COL[st]}" aria-hidden="true"></i>${WORD[st]}</span>`).join('');
+  }
+
+  function play() {
+    wrap.classList.remove('playing');
+    void wrap.offsetWidth;
+    if (!reduce) wrap.classList.add('playing');
+  }
+
+  function render() {
+    const svg = document.getElementById('stage');
+    const { defs, scene } = build(side);
+    svg.setAttribute('viewBox', VB[side].join(' '));
+    document.getElementById('defs').innerHTML = defs;
+    document.getElementById('scene').innerHTML = scene;
+    svg.setAttribute('aria-label', ariaFor(side));
+    svg.querySelector('title').textContent = side === 'front' ? 'Front view' : 'Back view';
+    layout();
+    if (!played[side]) { played[side] = true; play(); } else { wrap.classList.remove('playing'); }
+    document.getElementById('btn-front').setAttribute('aria-pressed', String(side === 'front'));
+    document.getElementById('btn-back').setAttribute('aria-pressed', String(side === 'back'));
+  }
+
+  function setWidth(W) {
+    document.documentElement.style.setProperty('--W', `${W}px`);
+    document.getElementById('w280').setAttribute('aria-pressed', String(W === 280));
+    document.getElementById('w390').setAttribute('aria-pressed', String(W === 390));
+    layout();
+  }
+
+  if (views.length < 2) document.getElementById('side').hidden = true;
+  document.getElementById('btn-front').addEventListener('click', () => { side = 'front'; render(); });
+  document.getElementById('btn-back').addEventListener('click', () => { side = 'back'; render(); });
+  document.getElementById('w280').addEventListener('click', () => setWidth(280));
+  document.getElementById('w390').addEventListener('click', () => setWidth(390));
+  document.getElementById('replay').addEventListener('click', play);
+
+  legend();
+  document.documentElement.style.setProperty('--W', '280px');
+  render();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+})();
+</script>
+</body>
+</html>

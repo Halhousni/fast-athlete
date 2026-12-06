@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 Under skin: On the body</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--raised:#1E1E29;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8;--warn:#F6B73C;--bad:#F2505F;--radius:3px;--radius-card:6px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100vh}
+.spec{width:312px;max-width:100%;font-size:12px;color:var(--text-2);line-height:1.5;border-left:2px solid var(--line-strong);padding:2px 0 2px 10px}
+.spec h1{font-size:15px;color:var(--text);margin:0 0 4px;font-weight:600}
+.spec p{margin:0 0 6px}
+.spec b{color:var(--text-3);font-weight:500}
+body.embed{padding:0;min-height:0}body.embed .spec{display:none}
+.card{width:312px;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:16px;display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.segmented{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px;justify-self:start}
+.segmented button{font:inherit;font-size:13px;background:none;border:0;color:var(--text-2);padding:6px 14px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.stage{width:280px;height:420px;margin:0 auto;display:block}
+.legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap;align-items:center;min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot--green{background:var(--ok)}.dot--amber{background:var(--warn)}.dot--red{background:var(--bad)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-3)}
+.replay{font:inherit;font-size:12px;background:none;border:0;color:var(--text-2);cursor:pointer;padding:4px 6px;min-height:28px}
+.replay:hover{color:var(--text)}
+.figure{transform-box:view-box;transform-origin:140px 410px;animation:breath 6s ease-in-out infinite}
+.reveal{opacity:1}
+.pulse-med{animation:pulse 2.6s ease-in-out infinite}
+.pulse-high{animation:pulse 1.2s ease-in-out infinite}
+.labels{opacity:1}
+.lab{font-size:10px;fill:var(--text-2)}
+.lab .w{fill:var(--text);font-weight:600}
+.lead{stroke:var(--text-3);stroke-width:.7}
+.playing .reveal{animation:lightIn .5s var(--d,0ms) both}
+.playing .labels{animation:fadeIn .4s .7s both}
+@keyframes breath{0%,100%{transform:scale(1)}50%{transform:scale(1.007)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes lightIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){
+  .figure,.pulse-med,.pulse-high{animation:none!important}
+  .playing .reveal,.playing .labels{animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<section class="spec" aria-label="Concept specification">
+  <h1>04 Under skin</h1>
+  <p>Idea: the muscle layer seen through a frosted skin. Unmeasured muscle is present but quiet; measured muscle glows through the skin in its status colour, brightest at the belly.</p>
+  <p>Cool: it looks like a medical view you want to touch. It is honest about the measurement: what was not measured stays dim and gets no light.</p>
+  <p><b>Cost.</b> About 10 KB of inline SVG. Two gaussian blurs and one turbulence grain filter, all on a 280 x 420 surface; no per-frame script. Mobile risk is moderate: feTurbulence and large blurs are slow on some phone GPUs, so the grain is the first thing to drop. Fallback: without filters the skin is a flat translucent fill and the glow is a plain fill at lower opacity, so the status still shows in colour and the legend and labels carry the words.</p>
+</section>
+
+<main class="card" aria-labelledby="ob-title">
+  <h2 id="ob-title">On the body</h2>
+  <div class="segmented" role="group" aria-label="Body side">
+    <button type="button" id="btn-front" aria-pressed="true">Front</button>
+    <button type="button" id="btn-back" aria-pressed="false">Back</button>
+  </div>
+  <svg id="stage" class="stage" viewBox="0 0 280 420" role="img" tabindex="0" aria-label="">
+    <title>Front view of the body</title>
+    <defs id="defs"></defs>
+    <g id="scene"></g>
+  </svg>
+  <div class="legend" id="legend"></div>
+  <div class="foot">
+    <span>Measured muscles only</span>
+    <button type="button" class="replay" id="replay">Replay</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+
+  /* ── data ─────────────────────────────────────────────────────────────── */
+  const MUSCLES = [
+    { id: 'vl', name: 'Vastus lateralis', view: 'front', status: 'red' },
+    { id: 'vm', name: 'Vastus medialis', view: 'front', status: 'green' },
+    { id: 'rf', name: 'Rectus femoris', view: 'front', status: 'green' },
+    { id: 'ta', name: 'Tibialis anterior', view: 'front', status: 'green' },
+    { id: 'gc', name: 'Gastrocnemius', view: 'back', status: 'amber' },
+    { id: 'bf', name: 'Biceps femoris', view: 'back', status: 'amber' },
+  ];
+  const WORD = { green: 'Low', amber: 'Medium', red: 'High' };
+  const COL = { green: '#3FE0A8', amber: '#F6B73C', red: '#F2505F' };
+  const SEV_DELAY = { red: 0, amber: 120, green: 240 };
+  const PULSE = { red: 'pulse-high', amber: 'pulse-med', green: '' };
+  const ABBR = { vl: 'Vastus lat.', vm: 'Vastus med.', rf: 'Rectus fem.', ta: 'Tib. ant.', gc: 'Gastroc.', bf: 'Biceps fem.' };
+
+  /* ── geometry: viewBox 280 x 420, shared with 01 ───────────────────────── */
+  const MIR = 'matrix(-1 0 0 1 280 0)';
+  const BODY = {
+    head: 'M140 12C158 12 166 28 166 46C166 62 158 74 150 80L130 80C122 74 114 62 114 46C114 28 122 12 140 12Z',
+    neck: 'M130 76L150 76L153 96L127 96Z',
+    torso: 'M118 88C100 90 86 96 82 118C78 140 80 170 84 194C88 214 92 226 96 238L140 250L184 238C188 226 192 214 196 194C200 170 202 140 198 118C194 96 180 90 162 88Z',
+    arm: 'M186 104C202 104 212 118 214 138L210 196C208 210 204 222 200 238L200 258L188 258L190 238C188 222 186 206 184 190L180 140C178 120 180 106 186 104Z',
+    hand: 'M186 258L202 258L206 272L204 296C200 304 188 304 186 296L184 276Z',
+    thigh: 'M142 248L186 238C190 262 188 290 184 310L162 314C158 292 150 268 142 248Z',
+    shin: 'M158 314L184 314C186 342 182 368 180 392L164 394C162 368 158 340 158 314Z',
+    foot: 'M162 392L182 392L186 408L160 408Z',
+  };
+  const SHAPES = {
+    pec: 'M140 100C154 92 172 96 186 108C182 126 164 130 142 124Z',
+    delt: 'M186 104C202 104 212 118 212 136C200 136 190 128 186 118Z',
+    bic: 'M192 140C200 150 204 170 200 196L192 196C192 176 190 156 192 140Z',
+    obl: 'M186 150C192 170 192 200 186 220L176 224C178 196 178 170 186 150Z',
+    abs: 'M124 136Q140 132 156 136V188Q140 192 124 188Z',
+    traps: 'M118 88L140 104L162 88L186 100L140 124L94 100Z',
+    lat: 'M184 130C194 152 198 180 194 210L186 212C184 186 178 160 168 140Z',
+    glut: 'M140 236C128 222 108 222 102 236C100 250 116 258 140 254Z',
+    tri: 'M190 128C198 150 202 176 200 200L192 200C192 178 186 154 180 136Z',
+    vl: 'M186 240C190 262 188 290 184 312L172 312C174 290 176 262 180 240Z',
+    rf: 'M180 240L170 240C168 266 164 292 162 314L172 314C174 290 176 262 180 240Z',
+    vm: 'M170 240L142 248C146 270 152 294 158 314L162 314C164 290 166 266 170 240Z',
+    ta: 'M176 318L184 318C186 342 182 368 180 392L172 394C172 368 172 342 176 318Z',
+    bf: 'M186 240C190 262 188 290 184 312L170 314C172 290 174 262 178 240Z',
+    st: 'M176 240L142 248C146 270 152 294 160 314L170 314C172 290 174 262 178 240Z',
+    gc: 'M160 318L182 318C186 340 184 364 176 384C170 392 164 390 162 384C160 362 158 338 160 318Z',
+  };
+  const ANCHOR = {
+    vl: [182, 272], vm: [156, 274], rf: [168, 276], ta: [178, 354], gc: [171, 350], bf: [180, 276],
+  };
+  const SYM = { front: ['pec', 'delt', 'bic', 'obl'], back: ['lat', 'glut', 'tri'] };
+  const CENTER = { front: ['abs'], back: ['traps'] };
+  const LEGS = { front: ['vl', 'vm', 'rf', 'ta'], back: ['bf', 'st', 'gc'] };
+  const LABEL_AT = {
+    front: {
+      vl: { x: 222, y: 262, lx: 184, ly: 276, a: 'start' },
+      vm: { x: 222, y: 224, lx: 152, ly: 262, a: 'start' },
+      rf: { x: 222, y: 300, lx: 168, ly: 300, a: 'start' },
+      ta: { x: 222, y: 352, lx: 178, ly: 352, a: 'start' },
+    },
+    back: {
+      gc: { x: 58, y: 334, lx: 112, ly: 350, a: 'end' },
+      bf: { x: 58, y: 270, lx: 96, ly: 276, a: 'end' },
+    },
+  };
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const tf = (side, view) => ((side === 'L') === (view === 'front') ? '' : `transform="${MIR}"`);
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const played = { front: false, back: false };
+  let side = 'front';
+
+  /* ── defs: blurs, grain, and a glow per measured muscle centred on its belly ─ */
+  function defs() {
+    let s = `
+      <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="frost" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .09 0" result="grain"/>
+        <feComposite in="grain" in2="SourceAlpha" operator="in" result="g2"/>
+        <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="g2"/></feMerge></filter>
+      <filter id="soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation=".7"/></filter>
+      <pattern id="fibre" width="4" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(8)">
+        <path d="M1 0V6" stroke="#fff" stroke-opacity=".08" stroke-width=".6"/></pattern>`;
+    for (const m of MUSCLES) {
+      const a = ANCHOR[m.id];
+      const c = COL[m.status];
+      s += `<radialGradient id="gb-${m.id}" gradientUnits="userSpaceOnUse" cx="${a[0]}" cy="${a[1]}" r="30">
+        <stop offset="0" stop-color="${c}" stop-opacity="1"/>
+        <stop offset=".55" stop-color="${c}" stop-opacity=".7"/>
+        <stop offset="1" stop-color="${c}" stop-opacity=".15"/></radialGradient>`;
+    }
+    return s;
+  }
+
+  function muscleLayer(id, transform, measured) {
+    const d = SHAPES[id];
+    let s = `<g ${transform}>`;
+    // the dim muscle layer: present, quiet, no light of its own
+    s += `<path d="${d}" fill="#3A3A4F" fill-opacity=".62" stroke="#0B0B12" stroke-width=".6"/>`;
+    s += `<path d="${d}" fill="url(#fibre)"/>`;
+    if (measured) {
+      const pulse = PULSE[measured.status];
+      s += `<g class="reveal" style="--d:${SEV_DELAY[measured.status]}ms"><g class="${pulse}">`;
+      s += `<path d="${d}" fill="url(#gb-${id})" filter="url(#glow)"/>`;
+      s += `</g></g>`;
+    }
+    return s + `</g>`;
+  }
+
+  function skin(view) {
+    // the frosted layer: translucent, grained, with a light edge
+    let s = `<g filter="url(#frost)">`;
+    for (const k of ['head', 'neck', 'torso']) {
+      s += `<path d="${BODY[k]}" fill="#22222F" fill-opacity=".58" stroke="#F2EFE8" stroke-opacity=".22" stroke-width=".7"/>`;
+    }
+    for (const k of ['arm', 'hand', 'thigh', 'shin', 'foot']) {
+      s += `<path d="${BODY[k]}" fill="#22222F" fill-opacity=".58" stroke="#F2EFE8" stroke-opacity=".22" stroke-width=".7"/>`;
+      s += `<path d="${BODY[k]}" transform="${MIR}" fill="#22222F" fill-opacity=".58" stroke="#F2EFE8" stroke-opacity=".22" stroke-width=".7"/>`;
+    }
+    return s + '</g>';
+  }
+
+  function body(view) {
+    let s = `<ellipse cx="140" cy="411" rx="76" ry="6" fill="#000" opacity=".5" filter="url(#soft)"/>`;
+    s += `<g class="figure">`;
+    // layer 1: the dim muscle layer, unmeasured and measured together
+    for (const id of CENTER[view]) s += muscleLayer(id, '', null);
+    for (const id of SYM[view]) s += muscleLayer(id, '', null) + muscleLayer(id, `transform="${MIR}"`, null);
+    const measured = {};
+    for (const m of MUSCLES) if (m.view === view) measured[m.id] = m;
+    for (const id of LEGS[view]) {
+      s += muscleLayer(id, tf('R', view), null);
+      s += muscleLayer(id, tf('L', view), measured[id] || null);
+    }
+    // layer 2: the skin, over the muscle, so measured light reaches it from below
+    s += skin(view);
+    s += `</g>`;
+    return s;
+  }
+
+  function labels(view) {
+    let s = '<g class="labels">';
+    for (const m of MUSCLES) {
+      if (m.view !== view) continue;
+      const at = LABEL_AT[view][m.id];
+      if (!at) continue;
+      s += `<path class="lead" d="M${at.lx} ${at.ly}L${at.x + (at.a === 'start' ? -4 : 4)} ${at.y + 4}"/>`;
+      s += `<text class="lab" x="${at.x}" y="${at.y}" text-anchor="${at.a}"><tspan>${esc(ABBR[m.id])}</tspan>`;
+      s += `<tspan class="w" x="${at.x}" dy="12">${WORD[m.status]}</tspan></text>`;
+    }
+    return s + '</g>';
+  }
+
+  function ariaFor(view) {
+    const parts = [view === 'front' ? 'Front' : 'Back'];
+    for (const m of MUSCLES) if (m.view === view) parts.push(`${m.name} ${WORD[m.status].toLowerCase()}`);
+    return parts.join('. ') + '.';
+  }
+
+  function legend() {
+    const used = new Set(MUSCLES.map((m) => m.status));
+    document.getElementById('legend').innerHTML = ['green', 'amber', 'red']
+      .filter((st) => used.has(st))
+      .map((st) => `<span><i class="dot dot--${st}" aria-hidden="true"></i>${WORD[st]}</span>`).join('');
+  }
+
+  function play() {
+    const svg = document.getElementById('stage');
+    svg.classList.remove('playing');
+    void svg.getBoundingClientRect();
+    if (!reduce) svg.classList.add('playing');
+  }
+
+  function render() {
+    const svg = document.getElementById('stage');
+    document.getElementById('defs').innerHTML = defs();
+    document.getElementById('scene').innerHTML = body(side) + labels(side);
+    svg.setAttribute('aria-label', ariaFor(side));
+    svg.querySelector('title').textContent = side === 'front' ? 'Front view' : 'Back view';
+    if (!played[side]) { played[side] = true; play(); } else { svg.classList.remove('playing'); }
+    document.getElementById('btn-front').setAttribute('aria-pressed', String(side === 'front'));
+    document.getElementById('btn-back').setAttribute('aria-pressed', String(side === 'back'));
+  }
+
+  document.getElementById('btn-front').addEventListener('click', () => { side = 'front'; render(); });
+  document.getElementById('btn-back').addEventListener('click', () => { side = 'back'; render(); });
+  document.getElementById('replay').addEventListener('click', play);
+
+  legend();
+  render();
+})();
+</script>
+</body>
+</html>

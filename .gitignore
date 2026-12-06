@@ -14,3 +14,9 @@ venv/
 # Editor and OS noise
 .DS_Store
 *.swp
+
+# Design scratch: the atlas downloads and the bundled three build are large,
+# and the shipped copies live under app/static
+docs/body-map/models/*.glb
+docs/body-map/vendor/
+docs/body-map/run*.log

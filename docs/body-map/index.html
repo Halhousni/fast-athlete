@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>On the body: four concepts, round 2</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--radius-card:6px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:32px 16px 48px}
+header{max-width:1000px;margin:0 auto 28px}
+header h1{font-size:22px;margin:0 0 6px;font-weight:600}
+header p{margin:0;font-size:14px;color:var(--text-2);max-width:62ch;line-height:1.5}
+.rec{display:inline-block;margin-left:8px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#3FE0A8;border:1px solid rgba(63,224,168,.35);border-radius:999px;padding:1px 8px;vertical-align:2px}
+.grid{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(312px,1fr));gap:28px 24px;justify-items:center}
+figure{margin:0;display:grid;gap:10px;justify-items:start;width:314px;max-width:100%}
+figcaption{font-size:14px;line-height:1.45;color:var(--text-2)}
+figcaption b{display:block;color:var(--text);font-weight:600;font-size:15px;margin-bottom:2px}
+.frame{width:314px;max-width:100%;height:724px;border:1px solid var(--line);border-radius:var(--radius-card);overflow:hidden;background:var(--ground)}
+.frame iframe{display:block;width:314px;height:724px;border:0;background:var(--ground)}
+a{color:var(--text-2);font-size:13px}
+a:hover{color:var(--text)}
+a:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.note{max-width:1000px;margin:36px auto 0;font-size:13px;color:var(--text-3);line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <h1>On the body: four concepts, round 2</h1>
+  <p>Each frame shows the card at 280 px wide, with the same sample state: Front, rectus femoris high, vastus lateralis medium, vastus medialis and tibialis anterior low; Back, hamstrings and calves medium, glutes low. Every drawing uses the real muscle outlines from anatomy.js. Each frame is the card only; the concept spec is on the full page.</p>
+</header>
+
+<div class="grid">
+  <figure>
+    <div class="frame"><iframe src="01-anatomy-relief.html?embed" title="01 Anatomy relief" scrolling="no"></iframe></div>
+    <figcaption><b>01 Anatomy relief<span class="rec">recommended</span></b>The same muscles lit as a shallow sculpt: one warm key light, real shading on every belly, fatigue as a tint in the surface rather than a sticker on top. <a href="01-anatomy-relief.html">Open full size</a></figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="02-clay-render.html?embed" title="02 Clay render" scrolling="no"></iframe></div>
+    <figcaption><b>02 Clay render</b>A painted clay maquette on canvas: each muscle shaded as a volume, contact shadows, layers that shift with the pointer. <a href="02-clay-render.html">Open full size</a></figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="03-volume.html?embed" title="03 Volume" scrolling="no"></iframe></div>
+    <figcaption><b>03 Volume</b>The silhouette inflated into a height field and raymarched in WebGL2, with measured muscles lit from within. <a href="03-volume.html">Open full size</a></figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="04-under-skin.html?embed" title="04 Under skin" scrolling="no"></iframe></div>
+    <figcaption><b>04 Under skin</b>A dimmed muscle layer under a frosted skin; measured muscles glow through in their status colour. <a href="04-under-skin.html">Open full size</a></figcaption>
+  </figure>
+</div>
+
+<p class="note">The frame is 314 px wide, the card's outer width; the drawing inside is 280 x 420. Frame height 724 px is measured from the tallest card (01), so nothing clips. NOTES.md says what each concept could and could not be checked for, and its failure mode at 280 px.</p>
+</body>
+</html>

@@ -13,6 +13,28 @@ Bundled unmodified except for one added method, `highlightSide(muscle, side,
 colour, opacity)`, which tints one side of the body so a single leg can be
 highlighted. The bundle is served as a static file and used as-is.
 
+## three.js
+
+`app/static/vendor/three/`
+
+MIT. <https://threejs.org>. r180, vendored: the module build, `GLTFLoader`,
+`BufferGeometryUtils`, `RoomEnvironment` and the meshopt decoder. The only edit
+is that their bare `three` import is rewritten to a relative path, because the
+page runs under `script-src 'self'` with no import map.
+
+## The muscle mesh
+
+`app/static/models/muscles.glb`
+
+**CC BY-SA 4.0.** Derived from [écorché](https://github.com/Charleeh/ecorche)
+(MIT-licensed pipeline), which merges two open anatomy datasets: BodyParts3D,
+from the Database Center for Life Science, and Z-Anatomy, by Gauthier Kervyn
+and the Z-Anatomy contributors. Charges for use: keep this notice, the licence
+link and the modification statement below wherever the file is redistributed.
+
+Modifications: reduced to the 203 superficial muscles, meshopt-compressed with
+gltfpack (508k to 228k triangles), and the facial muscle group is not drawn.
+
 ## wsstpy
 
 A pip dependency, pinned in `app/requirements.txt`.

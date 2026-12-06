@@ -362,7 +362,11 @@ details.disclose dd { color: var(--text-2); }
   color: var(--text-2); padding: 6px 14px; border-radius: 999px; cursor: pointer;
 }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
-.mapcanvas { width: min(280px, 100%); height: 420px; margin: 0 auto; }
+.mapcanvas { width: min(280px, 100%); height: 420px; margin: 0 auto; position: relative;
+  border-radius: 6px; background: radial-gradient(120% 90% at 50% 34%, #23262b 0%, #15171a 58%, #0d0e10 100%);
+  touch-action: pan-y; overflow: hidden; }
+#home-map { margin-top: 18px; }
+#home-map .mapcard { padding: 0; background: none; border: 0; }
 .maplegend { display: flex; gap: 16px; justify-content: center; font-size: 12px; color: var(--text-2); flex-wrap: wrap; }
 .maplegend span { display: inline-flex; align-items: center; gap: 6px; }
 
@@ -959,3 +963,36 @@ main > section:not(#screen-home) > .panel { max-width: 720px; }
     to { opacity: 1; transform: none; }
   }
 }
+
+/* where the energy moved: eight bands, first two seconds against last two.
+   No status hue here, because this is a reading and not a verdict. A gain is
+   ink, a loss is the muted ink, and each row carries its own zero tick. */
+.band-block { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.band-title {
+  margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-2);
+}
+.band-rows { display: grid; gap: 8px; }
+.band-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; }
+.band-label {
+  font-size: 12px; line-height: 1; color: var(--text-3);
+  font-variant-numeric: tabular-nums; letter-spacing: .01em; white-space: nowrap;
+}
+.band-track { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 12px; }
+.band-track::after {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0;
+  width: 1px; background: var(--line-strong);
+}
+.band-side { display: flex; align-items: center; overflow: hidden; }
+.band-side--less { justify-content: flex-end; }
+.band-bar { display: block; height: 8px; width: 0; border-radius: 1px; transition: width .18s ease-out; }
+.band-side--less .band-bar { background: var(--text-3); }
+.band-side--more .band-bar { background: var(--text); }
+.band-row--rest .band-label { color: var(--text-3); }
+.band-block--flat .band-rows { display: none; }
+.band-caption { margin: 12px 0 0; font-size: 15px; line-height: 1.4; color: var(--text-2); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) { .band-bar { transition: none; } }

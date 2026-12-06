@@ -413,12 +413,84 @@ function plotCard(results, nameOf, byColumn) {
   const chips = el('div', { class: 'plot-chips', role: 'group', 'aria-label': 'Muscle' });
   const wrap = el('div', { class: 'plot-wrap' }, canvas);
 
+  const bandRows = el('div', { class: 'band-rows' });
+  const bandCaption = el('p', { class: 'band-caption' });
+  const bandBlock = el('div', { class: 'band-block', hidden: true },
+    el('p', { class: 'band-title', text: 'Where the energy moved' }),
+    bandRows, bandCaption,
+    el('p', { class: 'plot-disclosure', text: "Bar length shows the change in each band's share, in points of total energy, comparing the first two seconds of this recording with the last two. A move toward the low bands is the usual sign of a tiring muscle at hard effort. At light effort it can go the other way." }));
+
   const node = el('div', { class: 'card plot-card' },
     el('div', { class: 'plot-head' },
       el('h3', { text: 'Where the fatigue started' }), dot),
     usable.length > 1 ? chips : null,
     wrap, caption,
-    el('p', { class: 'plot-disclosure', text: "Stronger colour means more signal at that frequency. The line is the muscle's median frequency." }));
+    el('p', { class: 'plot-disclosure', text: "Stronger colour means more signal at that frequency. The line is the muscle's median frequency." }),
+    bandBlock);
+
+  // Bands are built per selected channel, because a recording can hold bands with
+  // nothing in them, and five blank rows read as missing data. Trailing bands
+  // under one point of share at both ends collapse into one line.
+  const bandName = (edges, i, j) => `${Math.round(edges[i][0])}\u2013${Math.round(edges[j][1])}`;
+  const bandWords = (edges, i, j) => `${Math.round(edges[i][0])} and ${Math.round(edges[j][1])}`;
+
+  function bandRow(p, i, j) {
+    const rest = i !== j;
+    return el('div', { class: `band-row${rest ? ' band-row--rest' : ''}` },
+      el('span', { class: 'band-label', text: bandName(p.edges, i, j) }),
+      el('span', { class: 'band-track', 'aria-hidden': 'true' },
+        rest ? null : el('span', { class: 'band-side band-side--less' }, el('span', { class: 'band-bar' })),
+        rest ? null : el('span', { class: 'band-side band-side--more' }, el('span', { class: 'band-bar' }))),
+      el('span', { class: 'sr-only' }));
+  }
+
+  let rowsKey = null;
+  function paintBands(r) {
+    const p = r.band_profile;
+    bandBlock.hidden = !p;
+    if (!p) return;
+    const n = p.edges.length;
+    let cut = n;
+    while (cut > 3) {
+      const i = cut - 1;
+      if (p.start[i] < 0.01 && p.end[i] < 0.01) cut -= 1; else break;
+    }
+    const key = `${r.column}:${cut}:${p.direction}`;
+    if (key !== rowsKey) {
+      rowsKey = key;
+      const rows = [];
+      for (let i = 0; i < cut; i += 1) rows.push(bandRow(p, i, i));
+      if (cut < n) rows.push(bandRow(p, cut, n - 1));
+      bandRows.replaceChildren(...rows);
+      bandBlock.classList.toggle('band-block--flat', p.direction === 'flat');
+    }
+    const deltas = p.end.map((v, i) => (v - p.start[i]) * 100);
+    const scale = Math.max(5, ...deltas.map(Math.abs));
+    const rows = [...bandRows.children];
+    rows.forEach((row, idx) => {
+      if (idx >= cut) return;                 // the collapsed line carries no bar
+      const d = deltas[idx];
+      const less = row.querySelector('.band-side--less .band-bar');
+      const more = row.querySelector('.band-side--more .band-bar');
+      less.style.width = d < 0 ? `${Math.min(100, -d / scale * 100)}%` : '0%';
+      more.style.width = d > 0 ? `${Math.min(100, d / scale * 100)}%` : '0%';
+      row.querySelector('.sr-only').textContent =
+        `${bandWords(p.edges, idx, idx)} hertz, ${d >= 0 ? 'gained' : 'lost'} ${Math.abs(d).toFixed(1)} points of share`;
+    });
+    if (cut < n) {
+      rows[cut].querySelector('.sr-only').textContent =
+        `${bandWords(p.edges, cut, n - 1)} hertz, under one point of share at both ends`;
+    }
+    const low = p.start.indexOf(Math.max(...p.start));
+    const high = p.end.indexOf(Math.max(...p.end));
+    const move = p.direction === 'flat'
+      ? 'The balance barely moved.'
+      : p.direction === 'down' ? 'The balance moved toward the low bands.' : 'The balance moved toward the high bands.';
+    const where = p.direction === 'flat'
+      ? `Most of the energy sat between ${bandWords(p.edges, low, low)} hertz throughout.`
+      : `Most of the energy sat between ${bandWords(p.edges, low, low)} hertz at the start and between ${bandWords(p.edges, high, high)} hertz at the end.`;
+    bandCaption.textContent = `${move} ${where}`;
+  }
 
   if (usable.length > 1) {
     for (const r of usable) {
@@ -436,12 +508,13 @@ function plotCard(results, nameOf, byColumn) {
 
   let lastWidth = 0;
   function paint() {
+    const r = usable.find((x) => x.column === picked) || usable[0];
+    paintBands(r);
     const width = wrap.clientWidth;
     // The stage is hidden while the result is assembled, so the first paint can
     // find no width at all. Wait for the observer rather than draw at a guess.
     if (!(width >= 120)) return;
     lastWidth = width;
-    const r = usable.find((x) => x.column === picked) || usable[0];
     const ch = channelFor(r);
     FastPlot.render(canvas, ch, {
       sample,
@@ -652,12 +725,12 @@ function tokenRgb(name) {
   return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
 }
 
-function buildMap(results, byColumn) {
-  if (typeof MuscleMapJS === 'undefined') return null;
+function buildMap(results, byColumn, opts = {}) {
+  if (typeof MuscleMapJS === 'undefined' && !window.FAST3D) return null;
   const regions = new Map();
   for (const r of results) {
     const meta = byColumn.get(r.column) || {};
-    const key = meta.recognised ? r.id : null;
+    const key = (meta.recognised || opts.trust) ? r.id : null;
     const region = key ? MM_REGION[key] : null;
     if (!region) continue;
     const [slug, side] = region;
@@ -694,10 +767,36 @@ function buildMap(results, byColumn) {
   wrap.append(canvas, legend);
   requestAnimationFrame(() => { paint(); });
 
+  let map3d = null;
   function paint() {
+    // Turning the body is a camera move, not a rebuild.
+    if (map3d) { map3d.setSide(side); return; }
+    if (map3d) { try { map3d.destroy(); } catch (e) { /* ignore */ } map3d = null; }
     if (mapWidget && mapWidget.destroy) { try { mapWidget.destroy(); } catch (e) { /* ignore */ } }
     mapWidget = null;
     clear(canvas);
+    const live = [...regions]
+      .filter(([, v]) => v.side === side && v.status !== 'grey')
+      .map(([slug, v]) => ({ slug, status: v.status }));
+    // The 3D body is the design; the flat widget is what a device without
+    // WebGL, or a model that fails to load, still gets.
+    if (window.FAST3D && live.length) {
+      let fellBack = false;
+      const fallback = () => {
+        if (fellBack) return;
+        fellBack = true;
+        clear(canvas);
+        paintFlat();
+      };
+      map3d = window.FAST3D.mount(canvas, { regions: live, side, onFail: fallback });
+      canvas.__fast3d = map3d;
+      return;
+    }
+    paintFlat();
+  }
+
+  function paintFlat() {
+    if (typeof MuscleMapJS === 'undefined') return;
     mapWidget = new MuscleMapJS.MuscleMapWidget(canvas, {
       gender: 'male', side, interactive: false, multiSelect: false, showSubGroups: true,
     });
@@ -1891,6 +1990,24 @@ function paintHome(model) {
   $('#home-start-m').textContent = cta;
   const hint = document.querySelector('.home-cta .hint');
   if (hint) hint.textContent = state.profile ? 'Saved to your history' : 'Sign in to save this';
+
+  // Where the verdict sits on the body: the fastest way to see what to spare.
+  const mapHost = document.querySelector('#home-map');
+  if (mapHost) {
+    mapHost.querySelectorAll('.mapcanvas').forEach((n) => {
+      if (n.__fast3d) { try { n.__fast3d.destroy(); } catch (e) { /* ignore */ } }
+    });
+    clear(mapHost);
+    const list = (results || []).filter((r) => r && r.id && r.status);
+    const showMap = list.length > 0
+      && (mode === 'measured' || mode === 'last' || mode === 'sample') && !stale;
+    if (showMap) {
+      const byCol = new Map((state.upload ? state.upload.muscles : []).map((m) => [m.column, m]));
+      const card = buildMap(list, byCol, { trust: true });
+      if (card) mapHost.append(card);
+    }
+    mapHost.hidden = !showMap;
+  }
 
   // The engraving is drawn from this athlete's own recording. The bundled
   // sample is used only where it is labelled as one: the empty screen and the

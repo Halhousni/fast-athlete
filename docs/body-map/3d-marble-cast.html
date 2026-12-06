@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D · Marble cast — On the body</title>
+<style>
+  :root{
+    --bg:#0E0E18; --surface:#16161F; --raised:#1E1E29; --line:#2A2A38; --line-strong:#6E6E85;
+    --text:#F2EFE8; --text-2:#B9B6C4; --text-3:#8A8798;
+    --ok:#3FE0A8; --warn:#F6B73C; --bad:#F2505F; --grey:#7A7885;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+  .spec{border-left:2px solid var(--line-strong);padding:2px 0 2px 14px;margin:0 0 22px;color:var(--text-2);font-size:13px}
+  .spec b{color:var(--text);font-weight:600}
+  .spec dl{display:grid;grid-template-columns:76px 1fr;gap:2px 10px;margin:10px 0 0}
+  .spec dt{color:var(--text-3);font-size:12px;letter-spacing:.02em}
+  .spec dd{margin:0}
+
+  .card{width:312px;margin:0 auto;background:var(--surface);border:1px solid var(--line);
+    border-radius:6px;padding:16px;display:grid;gap:12px}
+  .card h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .seg{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+  .seg button{border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--text-2);
+    padding:6px 14px;border-radius:999px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+  .seg button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+  .widths{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+  .widths button{border:0;background:none;color:var(--text-3);font:inherit;font-size:11px;
+    font-variant-numeric:tabular-nums;padding:5px 9px;border-radius:999px;cursor:pointer}
+  .widths button[aria-pressed="true"]{background:var(--surface);color:var(--text-2)}
+
+  .mapwrap{position:relative;margin:0 auto;width:280px;max-width:100%;height:420px;
+    background:radial-gradient(120% 90% at 50% 30%, #1b1b26 0%, #101019 62%, #0C0C14 100%);
+    border-radius:4px;overflow:hidden;touch-action:pan-y}
+  .mapwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .mapwrap::after{content:'';position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 78% at 50% 42%, rgba(0,0,0,0) 52%, rgba(6,6,10,.55) 100%);
+    mix-blend-mode:multiply}
+  .leaders{position:absolute;inset:0;pointer-events:none}
+  .chips{position:absolute;inset:0;pointer-events:none}
+  .chip{position:absolute;transform:translateY(-50%);display:flex;align-items:center;gap:5px;
+    font-size:10.5px;line-height:1;letter-spacing:.01em;color:var(--text);white-space:nowrap;
+    background:rgba(14,14,24,.72);border:1px solid rgba(110,110,133,.35);border-radius:3px;
+    padding:4px 6px;backdrop-filter:blur(2px)}
+  .chip i{width:5px;height:5px;border-radius:50%;display:block}
+  .chip b{font-weight:600}
+  .chip span{color:var(--text-3)}
+
+  .legend{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .dot--ok{background:var(--ok)} .dot--warn{background:var(--warn)} .dot--bad{background:var(--bad)}
+  .measured{display:grid;gap:4px;font-size:12px;color:var(--text-2);
+    border-top:1px solid var(--line);padding-top:10px}
+  .measured div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .measured .name{display:flex;align-items:center;gap:7px}
+  .measured .word{color:var(--text-3);font-variant-numeric:tabular-nums}
+  .foot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-3)}
+  .foot button{border:0;background:none;color:var(--text-3);font:inherit;cursor:pointer;
+    text-decoration:underline;text-underline-offset:3px;padding:2px 0}
+  .foot button:hover{color:var(--text)}
+  .load{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;color:var(--text-3);
+    letter-spacing:.04em;text-transform:uppercase}
+  @media (prefers-reduced-motion: reduce){ .chip{transition:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="spec">
+    <b>3D · Marble cast</b> — a real anatomical mesh, lit and rendered in WebGL.
+    <dl>
+      <dt>Idea</dt><dd>The same body carved in pale stone, lit like a museum cast; the measured muscles are the only colour on it.</dd>
+      <dt>Cool</dt><dd>Stone reads muscle form through shadow alone, so the body looks sculpted rather than medical; the status hues sit on it like inlay.</dd>
+      <dt>Cost</dt><dd>1.1 MB gLTF (203 muscles, 228k triangles, meshopt-compressed with gltfpack from a 13.7 MB open atlas), three.js r180, no textures, 203 draw calls, 30 fps cap, paused off screen. WebGL2 required; there is no fallback yet, so a device without it would need the current flat map.</dd>
+    </dl>
+  </section>
+
+  <main class="card">
+    <h2>On the body</h2>
+    <div class="row">
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" data-side="front" aria-pressed="true">Front</button>
+        <button type="button" data-side="back" aria-pressed="false">Back</button>
+      </div>
+    </div>
+
+    <div class="mapwrap" id="mapwrap">
+      <canvas id="c"></canvas>
+      <div class="load" id="load">Loading body</div>
+      <svg class="leaders" id="leaders"></svg>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="legend" id="legend"></div>
+    <div class="measured" id="measured"></div>
+    <div class="foot"><span>Measured muscles only</span><button type="button" id="replay">Replay</button></div>
+  </main>
+</div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/": "./vendor/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+const MODEL = new URLSearchParams(location.search).get('model') || './models/muscles-opt.glb';
+
+const WORDS = { green:'Low', amber:'Medium', red:'High', grey:'None' };
+const COLOUR = { green:0x3FE0A8, amber:0xF6B73C, red:0xF2505F, grey:0x7A7885 };
+const DOT = { green:'ok', amber:'warn', red:'bad' };
+const RANK = { red:0, amber:1, green:2 };
+
+// the sample the design is judged on; side is the figure's own left/right
+const READING = [
+  { slug:'quadriceps',  name:'Rectus femoris',    test:/rectus femoris/i,                  status:'red',   side:'left', view:'front' },
+  { slug:'outer-quad',  name:'Vastus lateralis',  test:/vastus lateralis/i,                status:'amber', side:'left', view:'front' },
+  { slug:'inner-quad',  name:'Vastus medialis',   test:/vastus medialis/i,                 status:'green', side:'left', view:'front' },
+  { slug:'tibialis',    name:'Tibialis anterior', test:/tibialis anterior/i,               status:'green', side:'left', view:'front' },
+  { slug:'hamstring',   name:'Hamstrings',        test:/(biceps femoris|semitendinosus)/i, status:'amber', side:'left', view:'back' },
+  { slug:'calves',      name:'Calves',            test:/(gastrocnemius|soleus)/i,          status:'amber', side:'left', view:'back' },
+];
+const view = (r) => r.view;
+
+const wrap = document.getElementById('mapwrap');
+const canvas = document.getElementById('c');
+const chips = document.getElementById('chips');
+const leaders = document.getElementById('leaders');
+const loadEl = document.getElementById('load');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+
+// painted backdrop: a radial wash, so the post-processed frame has no hard edge
+const bgCanvas = document.createElement('canvas');
+bgCanvas.width = 256; bgCanvas.height = 384;
+const bg2d = bgCanvas.getContext('2d');
+const grad = bg2d.createRadialGradient(128, 118, 20, 128, 170, 250);
+grad.addColorStop(0, '#22262B');
+grad.addColorStop(0.5, '#14171A');
+grad.addColorStop(1, '#0A0B0D');
+bg2d.fillStyle = grad; bg2d.fillRect(0, 0, 256, 384);
+const bgTex = new THREE.CanvasTexture(bgCanvas);
+bgTex.colorSpace = THREE.SRGBColorSpace;
+const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(9, 12), new THREE.MeshBasicMaterial({ map: bgTex, depthWrite: false }));
+backdrop.position.set(0, 1.0, -3.2);
+scene.add(backdrop);
+const camera = new THREE.PerspectiveCamera(24, 280/420, 0.1, 40);
+camera.position.set(0, 0.90, 4.55);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+scene.environmentIntensity = 0.18;
+
+const key = new THREE.DirectionalLight(0xFFEAD2, 2.9);
+key.position.set(1.6, 2.6, 2.2);
+scene.add(key);
+key.target.position.set(0, 0.9, 0);
+scene.add(key.target);
+
+const rim = new THREE.DirectionalLight(0x9CC2FF, 1.5);
+rim.position.set(-2.2, 1.6, -2.6);
+scene.add(rim);
+rim.target.position.set(0, 0.9, 0);
+scene.add(rim.target);
+
+const fill = new THREE.HemisphereLight(0x41474F, 0x0E1013, 0.3);
+scene.add(fill);
+
+// the stage: a painted contact shadow, no visible plate
+const shCanvas = document.createElement('canvas');
+shCanvas.width = 256; shCanvas.height = 128;
+const sh2d = shCanvas.getContext('2d');
+const shGrad = sh2d.createRadialGradient(128, 64, 4, 128, 64, 120);
+shGrad.addColorStop(0, 'rgba(0,0,0,0.62)');
+shGrad.addColorStop(0.42, 'rgba(0,0,0,0.18)');
+shGrad.addColorStop(1, 'rgba(0,0,0,0)');
+sh2d.save(); sh2d.scale(1, 0.5); sh2d.fillStyle = shGrad; sh2d.fillRect(0, 0, 256, 256); sh2d.restore();
+const shTex = new THREE.CanvasTexture(shCanvas);
+const shadowPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.9, 0.92),
+  new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })
+);
+shadowPlane.rotation.x = -Math.PI / 2;
+shadowPlane.position.set(0, 0.006, 0.02);
+scene.add(shadowPlane);
+
+const figure = new THREE.Group();
+scene.add(figure);
+
+// The atlas models the face muscle by muscle, which reads as a skull at card
+// size. The face is dropped and one smooth form takes its place, so the figure
+// reads as a carved body rather than a flayed one.
+const FACE = /(frontalis|temporalis|masseter|orbicularis|zygomaticus|risorius|mentalis|nasalis|procerus|depressor anguli|depressor labii|levator labii)/i;
+
+const BASE = new THREE.MeshPhysicalMaterial({
+  color: 0xC8BEA8, roughness: 0.84, metalness: 0.0,
+  clearcoat: 0.03, clearcoatRoughness: 0.95,
+  sheen: 0.12, sheenColor: new THREE.Color(0xFFF3E2), sheenRoughness: 0.95,
+});
+const glowMat = {};
+for (const [k, hex] of Object.entries(COLOUR)) {
+  glowMat[k] = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(hex), transparent: true, opacity: 0.0,
+    side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+}
+const tintMat = {};
+for (const [k, hex] of Object.entries(COLOUR)) {
+  tintMat[k] = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(hex), transparent: true, opacity: 0.0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+}
+const statusMat = {};
+for (const [k, hex] of Object.entries(COLOUR)) {
+  statusMat[k] = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(hex).multiplyScalar(0.95), roughness: 0.55, metalness: 0,
+    clearcoat: 0.55, clearcoatRoughness: 0.35,
+    emissive: new THREE.Color(hex), emissiveIntensity: 0.05,
+  });
+}
+
+let meshes = [];
+const tintMeshes = [];
+const glowMeshes = [];
+let state = { side:'front', width:280, target:0, current:0 };
+let measured = [];   // {label, status, mesh}
+let bboxHeight = 1;
+
+function placeModel(root) {
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const centre = box.getCenter(new THREE.Vector3());
+  const s = 1.70 / size.y;
+  root.scale.setScalar(s);
+  root.position.set(-centre.x * s, -box.min.y * s, -centre.z * s);
+  bboxHeight = 1.78;
+  window.__load = { size: size.toArray().map(n=>+n.toFixed(3)), s: +s.toFixed(4) };
+
+  console.log('bbox', JSON.stringify({ h:+(size.y*s).toFixed(2), w:+(size.x*s).toFixed(2), d:+(size.z*s).toFixed(2) }));
+}
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+loader.load(MODEL, (gltf) => {
+  const root = gltf.scene;
+  figure.add(root);
+  placeModel(root);
+
+  const headBox = new THREE.Box3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (FACE.test(o.name) || (o.parent && FACE.test(o.parent.name))) {
+      headBox.expandByObject(o);
+      o.visible = false;
+      return;
+    }
+    o.material = BASE;
+    // gltfpack leaves the structure name on the parent node, the mesh is mesh_N
+    const label = /^mesh_/i.test(o.name) && o.parent && o.parent.name ? o.parent.name : o.name;
+    o.userData.norm = label.replace(/_/g, ' ');
+    meshes.push(o);
+  });
+
+  if (!headBox.isEmpty()) {
+    const size = headBox.getSize(new THREE.Vector3());
+    const centre = headBox.getCenter(new THREE.Vector3());
+    // a sphere alone reads as a balloon: taper the jaw, flatten the crown a
+    // little and push the mass back, so it reads as a head
+    const geo = new THREE.SphereGeometry(1, 36, 26);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i += 1) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (y < 0) { const k = 1 + y * 0.42; x *= k; z *= k * 0.94; }
+      y = Math.max(y, -0.82);
+      z = z * 0.94 - 0.04;
+      pos.setXYZ(i, x, y, z);
+    }
+    geo.computeVertexNormals();
+    const head = new THREE.Mesh(geo, BASE);
+    head.scale.set(size.x * 0.52, size.y * 0.6, size.z * 0.56);
+    head.position.set(centre.x, centre.y + size.y * 0.06, centre.z + size.z * 0.04);
+    figure.add(head);
+    window.__head = { size: size.toArray(), centre: centre.toArray() };
+  }
+
+  // attach status materials by mesh name
+  const seen = new Set();
+  for (const r of READING) {
+    const hit = meshes.filter((m) => r.test.test(m.userData.norm) && !seen.has(r.slug));
+    const sideHit = hit.filter((m) => new RegExp(`^${r.side} `, 'i').test(m.userData.norm));
+    const list = sideHit.length ? sideHit : hit;
+    for (const m of list) { m.material = statusMat[r.status]; }
+    if (list.length) {
+      measured.push({ ...r, center: new THREE.Vector3() });
+      seen.add(r.slug);
+    }
+  }
+  // Note: the atlas quantises its attributes, so merging in object space
+  // corrupts them; 203 draw calls at 280 x 420 is acceptable instead.
+
+  renderList();
+  window.__dbg = { meshes, measured, READING, state, figure };
+  console.log('scene meshes', meshes.length);
+
+  loadEl.remove();
+  sizeTo(state.width);
+  renderLabels();
+  animate();
+}, undefined, (err) => {
+  loadEl.textContent = 'Body model unavailable';
+  console.error(err);
+});
+
+function sizeTo(w) {
+  state.width = w;
+  wrap.style.width = w + 'px';
+  wrap.style.height = Math.round(w * 1.5) + 'px';
+  const r = wrap.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+  renderLabels();
+}
+
+// ── labels ──────────────────────────────────────────────────────────────────
+// At 280 px the card is too narrow for floating labels: the measured-muscle
+// list under the figure carries the names and the words instead.
+function renderLabels() {
+  chips.replaceChildren();
+  leaders.replaceChildren();
+  const rows = measured.filter((m) => view(m) === state.side);
+  canvas.setAttribute('aria-label', `3D body, ${state.side} view. ` +
+    rows.map((m) => `${m.name} ${WORDS[m.status].toLowerCase()}`).join(', ') + '.');
+}
+
+// ── list + legend ───────────────────────────────────────────────────────────
+function renderList() {
+  const list = document.getElementById('measured');
+  const legend = document.getElementById('legend');
+  const rows = READING.filter((r) => measured.some((m) => m.slug === r.slug) && view(r) === state.side)
+    .sort((a, b) => RANK[a.status] - RANK[b.status]);
+  list.replaceChildren();
+  for (const r of rows) {
+    const d = document.createElement('div');
+    d.innerHTML = `<span class="name"><i class="dot dot--${DOT[r.status]}"></i>${r.name}</span>
+                   <span class="word">${WORDS[r.status]}</span>`;
+    list.appendChild(d);
+  }
+  legend.replaceChildren();
+  for (const k of ['green','amber','red']) {
+    if (!rows.some((r) => r.status === k)) continue;
+    const s = document.createElement('span');
+    s.innerHTML = `<i class="dot dot--${DOT[k]}"></i>${WORDS[k]}`;
+    legend.appendChild(s);
+  }
+}
+
+// ── motion ──────────────────────────────────────────────────────────────────
+let t0 = performance.now(), revealAt = t0;
+let pointer = 0, pointerTarget = 0;
+wrap.addEventListener('pointermove', (e) => {
+  const r = wrap.getBoundingClientRect();
+  pointerTarget = ((e.clientX - r.left) / r.width - 0.5) * 2;
+});
+wrap.addEventListener('pointerleave', () => { pointerTarget = 0; });
+
+const STILL = /[?&]still/.test(location.search);
+let stillFrames = 0;
+let frames = 0, fpsAt = performance.now();
+window.__fps = 0;
+// The card is small and the motion is slow: 30 fps is enough, and nothing is
+// drawn while it is off screen or the tab is in the background.
+let running = true, lastFrame = 0;
+const FRAME_MS = 1000 / 30;
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([e]) => { running = e.isIntersecting; }, { threshold: 0.05 }).observe(wrap);
+}
+document.addEventListener('visibilitychange', () => { running = !document.hidden; });
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  now = now || performance.now();
+  if (!running) return;
+  if (now - lastFrame < FRAME_MS) return;
+  lastFrame = now;
+  frames++;
+  if (performance.now() - fpsAt > 1000) { window.__fps = frames; frames = 0; fpsAt = performance.now(); }
+  const t = (performance.now() - t0) / 1000;
+  const reveal = Math.min(1, (performance.now() - revealAt) / 900);
+  const ease = 1 - Math.pow(1 - reveal, 3);
+
+  const camPos = camera.position;
+  key.position.set(camPos.x - 2.8, 2.30, camPos.z - 0.6);
+  rim.position.set(camPos.x + 2.4, 1.70, -2.0);
+
+  // frame-rate independent easing: the turn must land in the same time on a
+  // slow phone as on a desktop
+  const dt = Math.min(0.05, (now - (animate.prev || now)) / 1000);
+  animate.prev = now;
+  pointer += (pointerTarget - pointer) * Math.min(1, dt * 8);
+  state.current += (state.target - state.current) * Math.min(1, dt * 6);
+  if (Math.abs(state.target - state.current) < 0.002) state.current = state.target;
+
+  const breathe = Math.sin(t * 0.55) * 0.012;
+  figure.rotation.y = state.current - 0.22 + pointer * 0.09 + Math.sin(t * 0.18) * 0.015;
+  figure.position.y = breathe * 0.6;
+
+  camera.position.z = 4.90 - 0.30 * ease;
+  camera.position.x = pointer * 0.06;
+  camera.lookAt(0, 0.90, 0);
+
+  for (const r of READING) {
+    const m = statusMat[r.status];
+    if (!m) continue;
+    const speed = r.status === 'red' ? 2.4 : r.status === 'amber' ? 1.5 : 0.9;
+    const base = r.status === 'red' ? 0.06 : r.status === 'amber' ? 0.05 : 0.04;
+    m.emissiveIntensity = base * ease * (0.85 + 0.15 * Math.sin(t * speed + RANK[r.status]));
+  }
+
+  renderer.render(scene, camera);
+  if (Math.floor(t * 4) % 2 === 0) renderLabelsThrottled();
+  if (STILL && ++stillFrames > 3) return;
+}
+
+let lastLabels = 0;
+function renderLabelsThrottled() {
+  const now = performance.now();
+  if (now - lastLabels < 90) return;
+  lastLabels = now;
+  renderLabels();
+}
+
+// ── controls ────────────────────────────────────────────────────────────────
+for (const b of document.querySelectorAll('.seg button')) {
+  b.addEventListener('click', () => {
+    state.side = b.dataset.side;
+    const back = state.side === 'back';
+    state.target = back ? Math.PI : 0;
+    document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    renderList();
+    setTimeout(renderLabels, 260);
+  });
+}
+for (const b of document.querySelectorAll('.widths button')) {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.widths button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    sizeTo(+b.dataset.w);
+  });
+}
+document.getElementById('replay').addEventListener('click', () => { revealAt = performance.now(); });
+
+if (/[?&]embed/.test(location.search)) {
+  document.body.classList.add('embed');
+  document.querySelector('.wrap').style.padding = '0';
+  document.querySelector('.spec').style.display = 'none';
+  document.querySelector('.card').style.margin = '0';
+}
+
+addEventListener('resize', () => sizeTo(state.width));
+renderList();
+</script>
+</body>
+</html>

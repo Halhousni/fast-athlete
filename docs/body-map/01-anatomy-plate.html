@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 Anatomy plate: On the body</title>
+<style>
+:root{--ground:#0E0E18;--surface:#16161F;--raised:#1E1E29;--line:#2A2A38;--line-strong:#6E6E85;--text:#F2EFE8;--text-2:#A9A7B0;--text-3:#8C8A94;--ok:#3FE0A8;--warn:#F6B73C;--bad:#F2505F;--grey:#7A7885;--radius:3px;--radius-card:6px;--k:1}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;padding:24px 16px 40px;display:flex;flex-direction:column;align-items:center;gap:18px;min-height:100vh}
+.spec{width:312px;max-width:100%;font-size:12px;color:var(--text-2);line-height:1.5;border-left:2px solid var(--line-strong);padding:2px 0 2px 10px}
+.spec h1{font-size:15px;color:var(--text);margin:0 0 4px;font-weight:600}
+.spec p{margin:0 0 6px}
+.spec b{color:var(--text-3);font-weight:500}
+body.embed{padding:0;min-height:0}body.embed .spec{display:none}
+.card{width:calc(var(--W,280px) + 34px);max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:16px;display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.segmented{display:inline-flex;gap:2px;padding:2px;background:var(--raised);border-radius:999px}
+.segmented[hidden]{display:none}
+.segmented button{font:inherit;font-size:13px;background:none;border:0;color:var(--text-2);padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+button:focus-visible,.stage:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.wrap{position:relative;width:var(--W,280px);height:calc(var(--W,280px) * 1.5);margin:0 auto}
+.stage,.leads{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.leads{pointer-events:none}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;font-size:calc(10px * var(--k));line-height:1.2;color:var(--text-2);white-space:nowrap}
+.lab b{display:block;font-weight:600}
+.lab[data-st="green"] b{color:var(--ok)}.lab[data-st="amber"] b{color:var(--warn)}.lab[data-st="red"] b{color:var(--bad)}
+.legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:var(--text-2);flex-wrap:wrap;align-items:center;min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.foot{display:flex;justify-content:space-between;align-items:center}
+.note{font-size:12px;color:var(--text-3)}
+.replay{font:inherit;font-size:12px;background:none;border:0;color:var(--text-2);cursor:pointer;padding:4px 6px;min-height:28px}
+.replay:hover{color:var(--text)}
+.figure{transform-box:fill-box;transform-origin:50% 100%;animation:breath 6s ease-in-out infinite}
+.pulse-med{animation:pulse 2.6s ease-in-out infinite}
+.pulse-high{animation:pulse 1.2s ease-in-out infinite}
+.wrap.playing .mus-m{animation:fadeIn .5s var(--d,0ms) both}
+.wrap.playing .lab{animation:fadeIn .4s .7s both}
+@keyframes breath{0%,100%{transform:scale(1)}50%{transform:scale(1.0075)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.62}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){
+  .figure,.pulse-med,.pulse-high,.wrap.playing .mus-m,.wrap.playing .lab{animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<section class="spec" aria-label="Concept specification">
+  <h1>01 Anatomy plate</h1>
+  <p>Idea: the real muscle outlines from the anatomy asset, lit as an atlas plate. Each muscle has a top-lit fill, a rim light on its upper-left edge, fibre texture and a shadow between groups. Measured muscles get a status glaze, an inner light and a soft outer glow.</p>
+  <p>Cool: it reads as one lit model, not a diagram. Status shows as light inside the muscle, and everything unmeasured stays bone and quiet.</p>
+  <p><b>Cost.</b> About 14 KB for this file, plus the 46 KB anatomy asset. GPU load is low to moderate: about 100 paths, one drop-shadow group and one blur per measured muscle. Mobile risk is moderate, since the blurs repaint on each reveal. Fallback: without SVG filters the glaze, rim and labels still show; without SVG the card shows the legend words only.</p>
+</section>
+
+<main class="card" aria-labelledby="ob-title">
+  <h2 id="ob-title">On the body</h2>
+  <div class="bar">
+    <div class="segmented" id="side" role="group" aria-label="Body side">
+      <button type="button" id="btn-front" aria-pressed="true">Front</button>
+      <button type="button" id="btn-back" aria-pressed="false">Back</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Preview width">
+      <button type="button" id="w280" aria-pressed="true">280</button>
+      <button type="button" id="w390" aria-pressed="false">390</button>
+    </div>
+  </div>
+  <div class="wrap" id="wrap">
+    <svg id="stage" class="stage" viewBox="0 0 727 1280" role="img" tabindex="0" aria-label="">
+      <title>Body</title>
+      <defs id="defs"></defs>
+      <g id="scene"></g>
+    </svg>
+    <svg class="leads" id="leads" aria-hidden="true"></svg>
+    <div class="labels" id="labels"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="foot">
+    <span class="note">Measured muscles only</span>
+    <button type="button" class="replay" id="replay">Replay</button>
+  </div>
+</main>
+
+<script src="anatomy.js"></script>
+<script>
+(function () {
+  'use strict';
+  document.body.classList.toggle('embed', /[?&]embed/.test(location.search));
+
+  const A = window.FAST_ANATOMY;
+  const VB = {
+    front: A.viewBox.front.split(' ').map(Number),
+    back: A.viewBox.back.split(' ').map(Number),
+  };
+
+  /* sample state. slug = asset muscle key; the asset "left" paths carry the status */
+  const MEAS = [
+    { slug: 'outer-quad', name: 'Vastus lateralis', short: 'Vastus lat.', view: 'front', status: 'red' },
+    { slug: 'inner-quad', name: 'Vastus medialis', short: 'Vastus med.', view: 'front', status: 'green' },
+    { slug: 'quadriceps', name: 'Rectus femoris', short: 'Rectus fem.', view: 'front', status: 'green' },
+    { slug: 'tibialis', name: 'Tibialis anterior', short: 'Tib. ant.', view: 'front', status: 'green' },
+    { slug: 'calves', name: 'Gastrocnemius and soleus', short: 'Calf', view: 'back', status: 'amber' },
+    { slug: 'hamstring', name: 'Biceps femoris and semitendinosus', short: 'Hamstring', view: 'back', status: 'amber' },
+  ];
+  const WORD = { green: 'Low', amber: 'Medium', red: 'High' };
+  const COL = { green: '#3FE0A8', amber: '#F6B73C', red: '#F2505F' };
+  const SEV_DELAY = { red: 0, amber: 120, green: 240 };
+  const PULSE = { red: 'pulse-high', amber: 'pulse-med', green: '' };
+
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const views = ['front', 'back'].filter((v) => MEAS.some((m) => m.view === v));
+  const played = { front: false, back: false };
+  let side = views[0];
+  const wrap = document.getElementById('wrap');
+
+  /* build defs + scene for one view. Asset order is parent first, so later paths sit on top. */
+  function build(view) {
+    const items = [];
+    for (const m of A[view]) {
+      const me = MEAS.find((x) => x.view === view && x.slug === m.slug);
+      for (const k of ['common', 'left', 'right']) {
+        for (const d of m[k]) {
+          const measured = me && k === 'left' ? me.status : null;
+          items.push({ d, slug: m.slug, st: measured });
+        }
+      }
+    }
+    let defs = `
+      <linearGradient id="mus" gradientUnits="userSpaceOnUse" x1="0" y1="95" x2="0" y2="1375">
+        <stop offset="0" stop-color="#D9CDBA" stop-opacity=".34"/><stop offset=".5" stop-color="#A89A85" stop-opacity=".27"/><stop offset="1" stop-color="#5E5448" stop-opacity=".26"/></linearGradient>
+      <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient>
+      <pattern id="fib" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(12)">
+        <path d="M4.5 0V9" stroke="#fff" stroke-opacity=".08" stroke-width=".9"/></pattern>
+      <filter id="sil" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceGraphic" operator="dilate" radius="9" result="d"/>
+        <feGaussianBlur in="d" stdDeviation="2" result="b"/>
+        <feFlood flood-color="#2A2630" result="f"/>
+        <feComposite in="f" in2="b" operator="in" result="body"/>
+        <feMorphology in="d" operator="erode" radius="2.5" result="e"/>
+        <feComposite in="d" in2="e" operator="out" result="ring"/>
+        <feFlood flood-color="#F3E2CF" flood-opacity=".38" result="rf"/>
+        <feComposite in="rf" in2="ring" operator="in" result="rim"/>
+        <feMerge><feMergeNode in="body"/><feMergeNode in="rim"/></feMerge>
+      </filter>
+      <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+      <filter id="inner" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".5"/></filter>`;
+    for (const st of Object.keys(COL)) {
+      defs += `<radialGradient id="lit-${st}" cx=".45" cy=".38" r=".65">
+        <stop offset="0" stop-color="${COL[st]}" stop-opacity=".8"/><stop offset=".7" stop-color="${COL[st]}" stop-opacity=".35"/><stop offset="1" stop-color="${COL[st]}" stop-opacity=".12"/></radialGradient>`;
+    }
+
+    const allp = items.map((it) => `<path d="${it.d}"/>`).join('');
+    defs += `<g id="allp" fill="#000">${allp}</g>`;
+
+    let sc = `<g class="figure"><use href="#allp" filter="url(#sil)"/><g filter="url(#inner)">`;
+    let n = 0;
+    for (const it of items) {
+      if (it.st) continue;
+      const i = n++;
+      defs += `<clipPath id="cp${i}"><path d="${it.d}"/></clipPath>`;
+      sc += `<path d="${it.d}" fill="url(#mus)"/>`
+        + `<path d="${it.d}" fill="url(#fib)"/>`
+        + `<path d="${it.d}" fill="url(#top)"/>`
+        + `<g clip-path="url(#cp${i})"><path d="${it.d}" transform="translate(-1.6 -1.6)" fill="none" stroke="#F3E2CF" stroke-opacity=".45" stroke-width="2.2"/></g>`
+        + `<path d="${it.d}" fill="none" stroke="#0A080C" stroke-opacity=".55" stroke-width="1"/>`;
+    }
+    sc += `</g>`;
+
+    // measured overlays, one group per slug so the label can find its centre
+    const bySlug = {};
+    for (const it of items) if (it.st) (bySlug[it.slug] ||= []).push(it);
+    for (const slug of Object.keys(bySlug)) {
+      const ps = bySlug[slug];
+      const st = ps[0].st;
+      sc += `<g data-mm="${slug}"><g class="mus-m" style="--d:${SEV_DELAY[st]}ms"><g class="${PULSE[st]}">`
+        + ps.map((p) => `<path d="${p.d}" fill="${COL[st]}" fill-opacity=".9" filter="url(#glow)"/>`).join('')
+        + ps.map((p) => `<path d="${p.d}" fill="url(#lit-${st})"/>`).join('')
+        + ps.map((p) => `<path d="${p.d}" fill="${COL[st]}" fill-opacity=".3"/>`).join('')
+        + ps.map((p) => `<path d="${p.d}" fill="none" stroke="${COL[st]}" stroke-width="2" stroke-linejoin="round"/>`).join('')
+        + `</g></g></g>`;
+    }
+    sc += `</g>`;
+    return { defs, scene: sc };
+  }
+
+  function ariaFor(view) {
+    const parts = [view === 'front' ? 'Front' : 'Back'];
+    for (const m of MEAS) if (m.view === view) parts.push(`${m.name} ${WORD[m.status].toLowerCase()}`);
+    return parts.join('. ') + '.';
+  }
+
+  /* place labels in the margins, from each measured muscle's bounding box */
+  function layout() {
+    const W = wrap.clientWidth;
+    const H = wrap.clientHeight;
+    const k = W / 280;
+    document.documentElement.style.setProperty('--k', k);
+    const vb = VB[side];
+    const s = Math.min(W / vb[2], H / vb[3]);
+    const ox = (W - vb[2] * s) / 2;
+    const oy = (H - vb[3] * s) / 2;
+    const labels = document.getElementById('labels');
+    const leads = document.getElementById('leads');
+    labels.innerHTML = '';
+    leads.innerHTML = '';
+    leads.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    const items = [];
+    for (const m of MEAS) {
+      if (m.view !== side) continue;
+      const g = document.querySelector(`[data-mm="${m.slug}"]`);
+      if (!g) continue;
+      const b = g.getBBox();
+      items.push({ m, x: (b.x + b.width / 2 - vb[0]) * s + ox, y: (b.y + b.height / 2 - vb[1]) * s + oy });
+    }
+
+    const gap = 25 * k;
+    const lh = 24 * k;
+    const pad = 6 * k;
+    const lefts = items.filter((i) => i.x < W / 2).sort((a, b) => a.y - b.y);
+    const rights = items.filter((i) => i.x >= W / 2).sort((a, b) => a.y - b.y);
+    for (const group of [lefts, rights]) {
+      let prev = -Infinity;
+      for (const it of group) { it.ly = Math.max(it.y, prev + gap); prev = it.ly; }
+      let next = Infinity;
+      for (let j = group.length - 1; j >= 0; j--) {
+        const it = group[j];
+        it.ly = Math.min(it.ly, next - gap);
+        next = it.ly;
+      }
+    }
+
+    for (const it of items) {
+      const isL = it.x < W / 2;
+      const el = document.createElement('div');
+      el.className = 'lab';
+      el.dataset.st = it.m.status;
+      el.innerHTML = `${it.m.short}<b>${WORD[it.m.status]}</b>`;
+      el.style.top = `${it.ly - lh / 2}px`;
+      if (isL) el.style.left = `${pad}px`; else el.style.right = `${pad}px`;
+      labels.appendChild(el);
+      const w = el.offsetWidth;
+      const ex = isL ? pad + w + 3 * k : W - pad - w - 3 * k;
+      const ns = 'http://www.w3.org/2000/svg';
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', ex); line.setAttribute('y1', it.ly);
+      line.setAttribute('x2', it.x); line.setAttribute('y2', it.y);
+      line.setAttribute('stroke', '#8C8A94'); line.setAttribute('stroke-width', '.8');
+      leads.appendChild(line);
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', it.x); dot.setAttribute('cy', it.y); dot.setAttribute('r', 2.2 * Math.max(1, k * 0.9));
+      dot.setAttribute('fill', COL[it.m.status]);
+      leads.appendChild(dot);
+    }
+  }
+
+  function legend() {
+    const used = new Set(MEAS.map((m) => m.status));
+    document.getElementById('legend').innerHTML = ['green', 'amber', 'red']
+      .filter((st) => used.has(st))
+      .map((st) => `<span><i class="dot" style="background:${COL[st]}" aria-hidden="true"></i>${WORD[st]}</span>`).join('');
+  }
+
+  function play() {
+    wrap.classList.remove('playing');
+    void wrap.offsetWidth;
+    if (!reduce) wrap.classList.add('playing');
+  }
+
+  function render() {
+    const svg = document.getElementById('stage');
+    const { defs, scene } = build(side);
+    svg.setAttribute('viewBox', VB[side].join(' '));
+    document.getElementById('defs').innerHTML = defs;
+    document.getElementById('scene').innerHTML = scene;
+    svg.setAttribute('aria-label', ariaFor(side));
+    svg.querySelector('title').textContent = side === 'front' ? 'Front view' : 'Back view';
+    layout();
+    if (!played[side]) { played[side] = true; play(); } else { wrap.classList.remove('playing'); }
+    document.getElementById('btn-front').setAttribute('aria-pressed', String(side === 'front'));
+    document.getElementById('btn-back').setAttribute('aria-pressed', String(side === 'back'));
+  }
+
+  function setWidth(W) {
+    document.documentElement.style.setProperty('--W', `${W}px`);
+    document.getElementById('w280').setAttribute('aria-pressed', String(W === 280));
+    document.getElementById('w390').setAttribute('aria-pressed', String(W === 390));
+    layout();
+  }
+
+  /* only offer Front/Back when both sides have a measurement */
+  const sideBar = document.getElementById('side');
+  if (views.length < 2) sideBar.hidden = true;
+  document.getElementById('btn-front').addEventListener('click', () => { side = 'front'; render(); });
+  document.getElementById('btn-back').addEventListener('click', () => { side = 'back'; render(); });
+  document.getElementById('w280').addEventListener('click', () => setWidth(280));
+  document.getElementById('w390').addEventListener('click', () => setWidth(390));
+  document.getElementById('replay').addEventListener('click', play);
+
+  legend();
+  document.documentElement.style.setProperty('--W', '280px');
+  render();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+})();
+</script>
+</body>
+</html>
