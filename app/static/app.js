@@ -743,9 +743,11 @@ function buildMap(results, byColumn, opts = {}) {
   if (!regions.size) return null;
 
   const wrap = el('div', { class: 'card mapcard' });
-  wrap.append(el('h2', { text: 'On the body' }));
   const sides = new Set([...regions.values()].map((v) => v.side));
-  let side = sides.has('front') ? 'front' : 'back';
+  // Open on the side that has the worst news, not always the front.
+  const worstRegion = [...regions.values()]
+    .sort((a, b) => statusRank(a.status) - statusRank(b.status))[0];
+  let side = worstRegion ? worstRegion.side : (sides.has('front') ? 'front' : 'back');
 
   const canvas = el('div', { class: 'mapcanvas' });
   const legend = el('div', { class: 'maplegend' });
@@ -754,17 +756,52 @@ function buildMap(results, byColumn, opts = {}) {
     legend.append(el('span', null, el('span', { class: `dot dot--${key}` }), WORDS[key]));
   }
 
+  // the measured muscles on the side being shown, worst first
+  const list = el('ul', { class: 'maplist' });
+  let focused = null;
+  function paintList() {
+    clear(list);
+    const rows = [...regions].filter(([, v]) => v.side === side && v.status !== 'grey')
+      .sort((a, b) => statusRank(a[1].status) - statusRank(b[1].status));
+    for (const [slug, v] of rows) {
+      list.append(el('li', null, el('button', {
+        type: 'button', class: 'mapitem', 'aria-pressed': String(focused === slug),
+        onclick: () => chooseMuscle(slug, v.side),
+      }, el('span', { class: `dot dot--${v.status}` }),
+      el('span', { class: 'mapname', text: MM_LABEL[slug] || slug }),
+      el('span', { class: 'mapverdict', text: WORDS[v.status] }))));
+    }
+  }
+  function chooseMuscle(slug, muscleSide) {
+    const next = focused === slug ? null : slug;
+    if (muscleSide !== side) setSide(muscleSide);
+    focused = next;
+    paintList();
+    // Emphasis exists only in the 3D scene; the flat fallback just lists.
+    if (map3d && map3d.focus) map3d.focus(focused);
+  }
+  function setSide(name) {
+    side = name;
+    focused = null;
+    if (map3d && map3d.focus) map3d.focus(null);
+    paint();
+    paintList();
+    wrap.querySelectorAll('.segmented button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === name)));
+  }
+
+  const head = el('div', { class: 'maphead' }, el('h2', { text: 'On the body' }));
   if (sides.size > 1) {
     const group = el('div', { class: 'segmented' });
     for (const name of ['front', 'back']) {
       group.append(el('button', {
-        type: 'button', 'aria-pressed': String(name === side), text: name === 'front' ? 'Front' : 'Back',
-        onclick: () => { side = name; paint(); group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent.toLowerCase() === name))); },
+        type: 'button', 'data-side': name, 'aria-pressed': String(name === side), text: name === 'front' ? 'Front' : 'Back',
+        onclick: () => setSide(name),
       }));
     }
-    wrap.append(group);
+    head.append(group);
   }
-  wrap.append(canvas, legend);
+  wrap.append(head, el('div', { class: 'mapbody' }, canvas, el('div', { class: 'mapside' }, list, legend)));
+  paintList();
   requestAnimationFrame(() => { paint(); });
 
   let map3d = null;
@@ -775,12 +812,15 @@ function buildMap(results, byColumn, opts = {}) {
     if (mapWidget && mapWidget.destroy) { try { mapWidget.destroy(); } catch (e) { /* ignore */ } }
     mapWidget = null;
     clear(canvas);
-    const live = [...regions]
-      .filter(([, v]) => v.side === side && v.status !== 'grey')
-      .map(([slug, v]) => ({ slug, status: v.status }));
+    // Both sides go to the scene: turning the body must not need a rebuild,
+    // and the muscles named on the other side are already tinted when we turn.
+    const all = [...regions]
+      .filter(([, v]) => v.status !== 'grey')
+      .map(([slug, v]) => ({ slug, status: v.status, side: v.side }));
+    const live = all.filter((r) => r.side === side);
     // The 3D body is the design; the flat widget is what a device without
     // WebGL, or a model that fails to load, still gets.
-    if (window.FAST3D && live.length) {
+    if (window.FAST3D && all.length) {
       let fellBack = false;
       const fallback = () => {
         if (fellBack) return;
@@ -788,7 +828,7 @@ function buildMap(results, byColumn, opts = {}) {
         clear(canvas);
         paintFlat();
       };
-      map3d = window.FAST3D.mount(canvas, { regions: live, side, onFail: fallback });
+      map3d = window.FAST3D.mount(canvas, { regions: all, side, onFail: fallback });
       canvas.__fast3d = map3d;
       return;
     }

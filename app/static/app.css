@@ -355,17 +355,33 @@ details.disclose dt { color: var(--text-3); }
 details.disclose dd { color: var(--text-2); }
 
 /* ── body map ───────────────────────────────────────────────────────────── */
-.mapcard { display: grid; gap: 12px; }
-.segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--raised); border-radius: 999px; }
+/* The card is a size container, so the layout follows the card, not the window. */
+.mapcard { display: grid; gap: 12px; container-type: inline-size; }
+.maphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--raised); border-radius: 999px; flex: none; }
 .segmented button {
   border: none; background: none; font: inherit; font-size: 12px; font-weight: 600;
   color: var(--text-2); padding: 6px 14px; border-radius: 999px; cursor: pointer;
 }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
-.mapcanvas { width: min(280px, 100%); height: 420px; margin: 0 auto; position: relative;
-  border-radius: 6px; background: radial-gradient(120% 90% at 50% 34%, #23262b 0%, #15171a 58%, #0d0e10 100%);
+.mapbody { display: grid; gap: 12px; }
+.mapcanvas { width: 100%; height: 420px; position: relative;
+  background: radial-gradient(closest-side at 50% 46%, rgba(255,255,255,.07), rgba(255,255,255,0));
   touch-action: pan-y; overflow: hidden; }
-#home-map { margin-top: 18px; }
+.mapside { display: grid; gap: 14px; align-content: start; }
+.maplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mapitem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0;
+  border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--text); cursor: pointer; text-align: left; }
+.mapitem:hover, .mapitem[aria-pressed="true"] { background: var(--raised); }
+.mapname { flex: 1; }
+.mapverdict { color: var(--text-2); font-size: 13px; }
+@container (min-width: 720px) {
+  .mapbody { grid-template-columns: clamp(340px, 40cqw, 420px) 1fr; gap: 32px; align-items: start; }
+  .mapcanvas { height: auto; aspect-ratio: 2 / 3; }
+  .mapside { padding-top: 24px; }
+  .mapside .maplegend { justify-content: flex-start; padding: 0 10px; }
+}
+#home-map { margin-top: 18px; max-width: 360px; }
 #home-map .mapcard { padding: 0; background: none; border: 0; }
 .maplegend { display: flex; gap: 16px; justify-content: center; font-size: 12px; color: var(--text-2); flex-wrap: wrap; }
 .maplegend span { display: inline-flex; align-items: center; gap: 6px; }

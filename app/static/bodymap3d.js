@@ -67,8 +67,8 @@ export function mount(host, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
   const describe = () => {
-    canvas.setAttribute('aria-label', `Body, ${side} view. ` + [...regions.entries()]
-      .map(([slug, status]) => `${slug} ${status}`).join(', ') + '.');
+    const named = [...regions.entries()].map(([slug, status]) => `${slug} ${status}`).join(', ');
+    canvas.setAttribute('aria-label', `Body, ${side} view. ${named}.`);
   };
   describe();
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
@@ -80,7 +80,7 @@ export function mount(host, opts = {}) {
   } catch (e) {
     canvas.remove();
     if (opts.onFail) opts.onFail(e);
-    return { setSide() {}, destroy() {}, ready: false };
+    return { setSide() {}, focus() { return false; }, destroy() {}, ready: false };
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -120,6 +120,15 @@ export function mount(host, opts = {}) {
     });
   }
 
+  const slugMat = new Map();
+  let focus = null;
+  const applyFocus = () => {
+    for (const [slug, m] of slugMat) {
+      m.emissiveIntensity = slug === focus ? 0.65 : m.userData.base;
+    }
+    if (reduce && ready) draw();
+  };
+
   const setSize = () => {
     const r = host.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width));
@@ -154,7 +163,16 @@ export function mount(host, opts = {}) {
         const info = REGION_TEST[slug];
         return info && info.test(name);
       });
-      if (match) o.material = statusMat[match[1]] || stone;
+      if (match) {
+        // one material per region, so a single muscle can be emphasised
+        const [slug, status] = match;
+        if (!slugMat.has(slug)) {
+          const m = (statusMat[status] || stone).clone();
+          m.userData.base = m.emissiveIntensity;
+          slugMat.set(slug, m);
+        }
+        o.material = slugMat.get(slug);
+      }
     });
     if (!head.isEmpty()) figure.add(smoothHead(head, stone));
 
@@ -202,8 +220,10 @@ export function mount(host, opts = {}) {
     });
   }
 
-  const resize = () => { setSize(); if (reduce && ready) draw(); };
-  window.addEventListener('resize', resize);
+  // Follow the container, not the window: the card changes width on its own.
+  const resize = () => { setSize(); if (ready) draw(); };
+  const ro = 'ResizeObserver' in window ? new ResizeObserver(resize) : null;
+  if (ro) ro.observe(host); else window.addEventListener('resize', resize);
 
   return {
     get ready() { return ready; },
@@ -213,10 +233,17 @@ export function mount(host, opts = {}) {
       describe();
       if (reduce) { current = target; figure.rotation.y = target; draw(); }
     },
+    // Emphasise one region (or none). Returns false if the scene has no such muscle.
+    focus(slug) {
+      if (slug && !slugMat.has(slug)) return false;
+      focus = slug || null;
+      applyFocus();
+      return true;
+    },
     destroy() {
       destroyed = true;
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('resize', resize);
+      if (ro) ro.disconnect(); else window.removeEventListener('resize', resize);
       renderer.dispose();
       canvas.remove();
     },

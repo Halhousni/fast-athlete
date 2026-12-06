@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 
-VERSION = '0.06'
+VERSION = '0.07'
 
 # 0.01  one file, one transform per channel, a PIN, a traffic light
 # 0.02  the paper's measure, accounts, four chapters, the etched dial
@@ -21,6 +21,7 @@ VERSION = '0.06'
 # 0.04  the result screen says where the fatigue started, not only that it did
 # 0.05  the result screen says where the energy sits across 8-200 hertz
 # 0.06  the body is real geometry on the result and home screens, not line art
+# 0.07  the body card follows its container, names what it colours, and opens on the worse side
 
 
 def build_id() -> str:

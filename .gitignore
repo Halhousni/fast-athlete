@@ -20,3 +20,5 @@ venv/
 docs/body-map/models/*.glb
 docs/body-map/vendor/
 docs/body-map/run*.log
+docs/body-map/run3.log
+docs/body-map/05-relief-test.html
