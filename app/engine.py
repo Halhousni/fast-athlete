@@ -558,6 +558,107 @@ def strip_payload(power: np.ndarray, freqs: np.ndarray, seconds: float,
                 (value * 255).astype(np.uint8).tobytes()).decode()}
 
 
+# ── the wide band profile ────────────────────────────────────────────────────
+# The plane stops at 35 Hz because that is where the FAST bands are defined.
+# The evidence for the decision does not stop there: on the lab recordings the
+# difference between a fresh and a tired muscle is clearest between 40 and
+# 200 Hz. So this profile is read from the raw signal at its own rate, in eight
+# bands up to 200 Hz, and it is reported rather than used to decide anything.
+BAND_EDGES = (8.0, 15.0, 25.0, 40.0, 60.0, 90.0, 130.0, 170.0, 200.0)
+PROFILE_S = 2.0          # each end of the comparison
+# Measured on the lab recordings, not guessed. Two adjacent two second windows
+# inside one hold differ by 0.069 median and 0.116 at the ninety-fifth
+# percentile, purely from estimator noise. Anything below that is not a move,
+# so the threshold sits just above the null's tail.
+PROFILE_FLAT = 0.12
+PROFILE_MIN_CHANGE = 0.05   # and the centre has to move five per cent as well
+
+
+def _profile_edges(fs: float) -> tuple[float, ...] | None:
+    """Edges the recording can actually carry, top cut below Nyquist."""
+    top = min(BAND_EDGES[-1], 0.45 * fs)
+    edges = tuple(edge for edge in BAND_EDGES if edge <= top)
+    return edges if len(edges) >= 3 else None
+
+
+def _band_fractions(sig: np.ndarray, fs: float,
+                    edges: tuple[float, ...]) -> np.ndarray | None:
+    """Share of 8-200 Hz energy in each band, averaged over half-second chunks."""
+    chunk = int(round(0.5 * fs))
+    if chunk < 8 or len(sig) < chunk:
+        return None
+    window = np.hanning(chunk)
+    bins = np.fft.rfftfreq(chunk, 1.0 / fs)
+    total = np.zeros(len(edges) - 1)
+    chunks = 0
+    for start in range(0, len(sig) - chunk + 1, max(1, chunk // 2)):
+        piece = sig[start:start + chunk]
+        if not np.isfinite(piece).all():
+            continue
+        spec = np.abs(np.fft.rfft((piece - piece.mean()) * window)) ** 2
+        for i in range(len(edges) - 1):
+            total[i] += float(spec[(bins >= edges[i]) & (bins < edges[i + 1])].sum())
+        chunks += 1
+    if not chunks or total.sum() <= 0:
+        return None
+    return total / total.sum()
+
+
+def _js_distance(p: np.ndarray, q: np.ndarray) -> float:
+    p, q = p + 1e-12, q + 1e-12
+    mid = 0.5 * (p + q)
+    return float(np.sqrt(0.5 * (np.sum(p * np.log(p / mid)) + np.sum(q * np.log(q / mid)))))
+
+
+def band_profile(sig: np.ndarray, fs: float, seconds: float | None = None) -> dict | None:
+    """Energy by band at the start and at the end, and which way it moved.
+
+    Eight bands from 8 to 200 Hz, as much of that range as the sampling rate
+    allows. The first and last two seconds of the analysed window are compared,
+    so a recording shorter than six seconds has nothing to compare.
+    """
+    sig = np.asarray(sig, dtype=float)
+    seconds = len(sig) / fs if seconds is None else seconds
+    if seconds < 3 * PROFILE_S:
+        return None
+    edges = _profile_edges(fs)
+    if edges is None:
+        return None
+    n = int(round(PROFILE_S * fs))
+    if len(sig) < 2 * n:
+        return None
+    # A tail that has gone quiet, such as a release, would give a share with no
+    # energy behind it. Both ends have to be comparable in level to the body.
+    body = float(np.sqrt(np.mean((sig - sig.mean()) ** 2)))
+    head_level = float(np.sqrt(np.mean(sig[:n] ** 2)))
+    tail_level = float(np.sqrt(np.mean(sig[-n:] ** 2)))
+    if min(head_level, tail_level) < 0.2 * body:
+        return None
+    start = _band_fractions(sig[:n], fs, edges)
+    end = _band_fractions(sig[-n:], fs, edges)
+    if start is None or end is None:
+        return None
+    centres = np.sqrt(np.array(edges[:-1]) * np.array(edges[1:]))
+    centre_start = float(np.sum(start * centres))
+    centre_end = float(np.sum(end * centres))
+    js = _js_distance(start, end)
+    change = (centre_end - centre_start) / max(centre_start, 1e-9)
+    if js < PROFILE_FLAT or abs(change) < PROFILE_MIN_CHANGE:
+        direction = 'flat'
+    else:
+        direction = 'down' if change < 0 else 'up'
+    return dict(
+        edges=[[float(lo), float(hi)] for lo, hi in zip(edges[:-1], edges[1:])],
+        start=[round(float(v), 5) for v in start],
+        end=[round(float(v), 5) for v in end],
+        js=round(js, 4),
+        centre_start_hz=round(centre_start, 1),
+        centre_end_hz=round(centre_end, 1),
+        change_pct=round(change * 100, 1),
+        direction=direction,
+    )
+
+
 def _reduce_series(series, t_idx) -> list[float] | None:
     """One value per column for a series on the plane's own time base."""
     if series is None:
@@ -602,6 +703,12 @@ def analyse_channel(sig: np.ndarray, fs: float, muscle_id: str) -> dict:
             if key in fatigue:
                 result[key] = fatigue[key]
     result['analysed_seconds'] = round(len(cut) / fs, 1)
+    # Read from the whole recording, not the thirty second cut: the cut is what
+    # the verdict uses, but a longer hold can move further than thirty seconds
+    # allow, and the profile costs two short windows either way.
+    profile = band_profile(sig, fs, len(sig) / fs)
+    if profile is not None:
+        result['band_profile'] = profile
     result['strip'] = strip_payload(
         Tx, freqs, len(resampled) / true_fs,
         rms=rms_series(resampled, true_fs),

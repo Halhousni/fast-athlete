@@ -274,3 +274,73 @@ def test_onset_bails_out_on_a_series_too_short_to_judge():
     """A hold shorter than baseline plus two windows cannot have an onset."""
     out = engine.onset_series(np.full(6, 20.0), np.full(6, 1.0))
     assert out == {'onset_s': None, 'confirmed_s': None}
+
+
+# ── the wide band profile ───────────────────────────────────────────────────
+
+def _noise_band(lo, hi, fs, seconds, seed):
+    """White noise shaped to sit between lo and hi."""
+    from scipy.signal import butter, sosfiltfilt
+    rng = np.random.default_rng(seed)
+    raw = rng.standard_normal(int(seconds * fs))
+    sos = butter(4, [lo / (0.5 * fs), hi / (0.5 * fs)], btype='band', output='sos')
+    return sosfiltfilt(sos, raw)
+
+
+def test_energy_moving_down_is_called_down():
+    fs = 1000.0
+    high = _noise_band(100, 200, fs, 5.0, 1)
+    low = _noise_band(10, 40, fs, 5.0, 2)
+    profile = engine.band_profile(np.concatenate([high, low]), fs, 10.0)
+    assert profile['direction'] == 'down'
+    assert profile['centre_end_hz'] < profile['centre_start_hz']
+    assert profile['js'] > engine.PROFILE_FLAT
+
+
+def test_energy_moving_up_is_called_up():
+    fs = 1000.0
+    low = _noise_band(10, 40, fs, 5.0, 3)
+    high = _noise_band(100, 200, fs, 5.0, 4)
+    profile = engine.band_profile(np.concatenate([low, high]), fs, 10.0)
+    assert profile['direction'] == 'up'
+    assert profile['centre_end_hz'] > profile['centre_start_hz']
+
+
+@pytest.mark.parametrize('seed', [100, 101, 102, 103, 104, 105])
+def test_a_steady_spectrum_is_flat(seed):
+    """Six independent stationary recordings, because one lucky seed proves
+    nothing about a threshold that sits on the estimator's own noise."""
+    fs = 1000.0
+    sig = _noise_band(20, 180, fs, 10.0, seed)
+    profile = engine.band_profile(sig, fs, 10.0)
+    assert profile['direction'] == 'flat'
+
+
+def test_a_quiet_tail_gets_no_profile():
+    """A release at the end must not be described as a spectral change."""
+    fs = 1000.0
+    loud = _noise_band(20, 180, fs, 8.0, 9)
+    quiet = 0.01 * _noise_band(20, 180, fs, 2.0, 10)
+    assert engine.band_profile(np.concatenate([loud, quiet]), fs, 10.0) is None
+
+
+def test_the_profile_is_a_share_of_one():
+    fs = 1000.0
+    sig = _noise_band(20, 180, fs, 10.0, 6)
+    profile = engine.band_profile(sig, fs, 10.0)
+    assert sum(profile['start']) == pytest.approx(1.0, abs=1e-3)
+    assert sum(profile['end']) == pytest.approx(1.0, abs=1e-3)
+
+
+def test_bands_stop_below_nyquist():
+    """At 300 Hz the top edge cannot be 200 Hz, so the list is cut."""
+    fs = 300.0
+    sig = _noise_band(20, 120, fs, 10.0, 7)
+    profile = engine.band_profile(sig, fs, 10.0)
+    assert profile['edges'][-1][1] <= 135.0
+    assert len(profile['edges']) == 6
+
+
+def test_a_short_recording_has_no_profile():
+    fs = 1000.0
+    assert engine.band_profile(np.random.default_rng(8).standard_normal(3000), fs, 3.0) is None
