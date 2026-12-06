@@ -17,7 +17,11 @@ import { MeshoptDecoder } from './vendor/three/jsm/libs/meshopt_decoder.module.j
 const MODEL = '/static/models/muscles.glb';
 
 const COLOUR = { green: 0x3fe0a8, amber: 0xf6b73c, red: 0xf2505f, grey: 0x7a7885 };
-const STONE = 0xc8bea8;
+// A neutral, slightly cool stone. It used to be warm beige, which put the body
+// and the amber of a medium-fatigue muscle within a few degrees of hue: the two
+// read as one colour at card size. Cool grey leaves the three signal colours as
+// the only warm or saturated notes on the figure.
+const STONE = 0x9aa0aa;
 
 /* The atlas models the face muscle by muscle, which reads as a skull at card
  * size, so the face is dropped and one smooth form is fitted to its extent. */
