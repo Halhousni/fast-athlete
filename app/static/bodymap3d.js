@@ -12,7 +12,6 @@
  */
 import * as THREE from './vendor/three/three.module.min.js';
 import { GLTFLoader } from './vendor/three/jsm/loaders/GLTFLoader.js';
-import { RoomEnvironment } from './vendor/three/jsm/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from './vendor/three/jsm/libs/meshopt_decoder.module.js';
 
 const MODEL = '/static/models/muscles.glb';
@@ -25,6 +24,7 @@ const STONE = 0xc8bea8;
 const FACE = /(frontalis|temporalis|masseter|orbicularis|zygomaticus|risorius|mentalis|nasalis|procerus|depressor anguli|depressor labii|levator labii)/i;
 
 let modelPromise = null;
+let active = null;   // one live scene at a time: contexts are expensive
 function loadModel() {
   if (!modelPromise) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -64,6 +64,9 @@ export function mount(host, opts = {}) {
   const onVisibility = () => { running = !document.hidden; };
   let ready = false;
 
+  if (active && active.destroy) { try { active.destroy(); } catch (e) { /* ignore */ } }
+  active = null;
+
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
   const describe = () => {
@@ -82,18 +85,19 @@ export function mount(host, opts = {}) {
     if (opts.onFail) opts.onFail(e);
     return { setSide() {}, focus() { return false; }, destroy() {}, ready: false };
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const ratio = () => {
+    const r = host.getBoundingClientRect();
+    const css = Math.max(1, r.width * r.height);
+    // keep the drawing buffer under ~1.2 megapixels whatever the window is
+    return Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1_200_000 / css));
+  };
+  renderer.setPixelRatio(ratio());
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(24, 2 / 3, 0.1, 40);
   camera.position.set(0, 0.88, 4.62);
-
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-  scene.environmentIntensity = 0.18;
 
   const key = new THREE.DirectionalLight(0xffead2, 2.9);
   key.target.position.set(0, 0.85, 0);
@@ -106,17 +110,17 @@ export function mount(host, opts = {}) {
   const figure = new THREE.Group();
   scene.add(figure);
 
-  const stone = new THREE.MeshPhysicalMaterial({
-    color: STONE, roughness: 0.84, metalness: 0,
-    clearcoat: 0.03, clearcoatRoughness: 0.95,
-    sheen: 0.12, sheenColor: new THREE.Color(0xfff3e2), sheenRoughness: 0.95,
+  // Standard rather than Physical: a matte stone gains nothing from clearcoat
+  // and sheen, and the physical shader was heavy enough to lose the tab on a
+  // software renderer.
+  const stone = new THREE.MeshStandardMaterial({
+    color: STONE, roughness: 0.86, metalness: 0.02,
   });
   const statusMat = {};
   for (const [k, hex] of Object.entries(COLOUR)) {
-    statusMat[k] = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(hex).multiplyScalar(0.95), roughness: 0.55, metalness: 0,
-      clearcoat: 0.55, clearcoatRoughness: 0.35,
-      emissive: new THREE.Color(hex), emissiveIntensity: 0.1,
+    statusMat[k] = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(hex).multiplyScalar(0.95), roughness: 0.5, metalness: 0,
+      emissive: new THREE.Color(hex), emissiveIntensity: 0.22,
     });
   }
 
@@ -133,6 +137,7 @@ export function mount(host, opts = {}) {
     const r = host.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width));
     const h = Math.max(1, Math.round(r.height));
+    renderer.setPixelRatio(ratio());
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -222,10 +227,14 @@ export function mount(host, opts = {}) {
 
   // Follow the container, not the window: the card changes width on its own.
   const resize = () => { setSize(); if (ready) draw(); };
+  const watcher = new MutationObserver(() => {
+    if (!host.isConnected) { try { api.destroy(); } catch (e) { /* ignore */ } }
+  });
+  watcher.observe(document.body, { childList: true, subtree: true });
   const ro = 'ResizeObserver' in window ? new ResizeObserver(resize) : null;
   if (ro) ro.observe(host); else window.addEventListener('resize', resize);
 
-  return {
+  const api = {
     get ready() { return ready; },
     setSide(next) {
       side = next === 'back' ? 'back' : 'front';
@@ -241,13 +250,21 @@ export function mount(host, opts = {}) {
       return true;
     },
     destroy() {
+      if (destroyed) return;
       destroyed = true;
+      watcher.disconnect();
+      if (active === api) active = null;
       document.removeEventListener('visibilitychange', onVisibility);
       if (ro) ro.disconnect(); else window.removeEventListener('resize', resize);
+      scene.clear();
+      for (const m of Object.values(statusMat)) m.dispose();
+      stone.dispose();
       renderer.dispose();
       canvas.remove();
     },
   };
+  active = api;
+  return api;
 }
 
 /* Which mesh belongs to which region slug. The names come from the atlas. */

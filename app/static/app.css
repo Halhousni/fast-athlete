@@ -381,7 +381,8 @@ details.disclose dd { color: var(--text-2); }
   .mapside { padding-top: 24px; }
   .mapside .maplegend { justify-content: flex-start; padding: 0 10px; }
 }
-#home-map { margin-top: 18px; max-width: 360px; }
+#home-map { margin-top: 18px; max-width: 300px; }
+#home-map .mapcanvas { height: 300px; }
 #home-map .mapcard { padding: 0; background: none; border: 0; }
 .maplegend { display: flex; gap: 16px; justify-content: center; font-size: 12px; color: var(--text-2); flex-wrap: wrap; }
 .maplegend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -789,7 +790,9 @@ canvas.plane { width: 100%; height: auto; display: block; }
 /* ── home: the dial ────────────────────────────────────────────────────── */
 .home {
   display: grid; grid-template-columns: 1.02fr .98fr; gap: 16px;
-  align-items: center; min-height: 68vh; padding-top: 12px;
+  /* start, not centre: a tall card in the copy column used to push the whole
+     row up under the header and over the dial */
+  align-items: start; min-height: 68vh; padding-top: 12px;
 }
 .ask {
   display: flex; align-items: center; gap: 12px;
