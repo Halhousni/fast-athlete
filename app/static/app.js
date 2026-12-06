@@ -132,6 +132,7 @@ function nav(screen, opts) {
   const options = opts || {};
   if (!SCREENS.includes(screen)) screen = 'home';
   const changed = state.screen !== screen || options.force;
+  const arriving = state.screen !== screen;
   state.screen = screen;
 
   // Opening Home after a pause replays the sweep: an entrance that only ever
@@ -166,6 +167,14 @@ function nav(screen, opts) {
   if (screen === 'home') renderHome();
   if (screen === 'train') renderTrain();
   if (screen === 'profile') renderProfile();   // paints the record and the account
+  // Only one body scene exists at a time, so the Home map destroys the one on the
+  // results card, and signing in changes what the card says about saving. Coming
+  // back, draw the card again if either happened.
+  if (screen === 'check' && arriving && state.stage === 'results' && state.analysis) {
+    const mapGone = !!window.FAST3D && !$('#stage-results canvas');
+    const profileId = state.profile ? state.profile.id : null;
+    if (mapGone || state.resultsProfile !== profileId) renderResults();
+  }
 
   // take the reader to the heading, so the page announces where it went
   if (!options.silent) {
@@ -563,6 +572,7 @@ function renderResults() {
   const box = clear($('#stage-results'));
   const data = state.analysis;
   if (!data) return;
+  state.resultsProfile = state.profile ? state.profile.id : null;
   const results = Object.values(data.results).sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const overall = data.overall;
   const up = state.upload;
@@ -2539,8 +2549,13 @@ function aboutCard() {
 function signedIn(data) {
   state.profile = { id: data.id, name: data.name };
   state.history = []; state.historyAt = 0;
-  state.analysis = null; state.checkedAt = null;
   toast(`Signed in as ${data.name}`);
+  // A check made before signing in is the one the athlete was told to sign in
+  // to keep: save it to this account rather than throw it away.
+  if (state.analysis && !state.analysis.sample) {
+    state.saved = false;
+    saveIfPossible();
+  }
   renderProfile();
   if (state.screen === 'home') renderHome();
 }
