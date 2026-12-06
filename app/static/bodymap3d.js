@@ -63,6 +63,7 @@ export function mount(host, opts = {}) {
   let running = true;
   const onVisibility = () => { running = !document.hidden; };
   let ready = false;
+  let visibility = null;
 
   if (active && active.destroy) { try { active.destroy(); } catch (e) { /* ignore */ } }
   active = null;
@@ -206,7 +207,8 @@ export function mount(host, opts = {}) {
 
   if (!reduce) {
     if ('IntersectionObserver' in window) {
-      new IntersectionObserver(([e]) => { running = e.isIntersecting; }, { threshold: 0.05 }).observe(host);
+      visibility = new IntersectionObserver(([e]) => { running = e.isIntersecting; }, { threshold: 0.05 });
+      visibility.observe(host);
     }
     document.addEventListener('visibilitychange', onVisibility);
     requestAnimationFrame(function frame(now) {
@@ -253,13 +255,18 @@ export function mount(host, opts = {}) {
       if (destroyed) return;
       destroyed = true;
       watcher.disconnect();
+      if (visibility) visibility.disconnect();
       if (active === api) active = null;
       document.removeEventListener('visibilitychange', onVisibility);
       if (ro) ro.disconnect(); else window.removeEventListener('resize', resize);
       scene.clear();
       for (const m of Object.values(statusMat)) m.dispose();
       stone.dispose();
+      for (const m of slugMat.values()) m.dispose();
       renderer.dispose();
+      // Without this the context lives until garbage collection, and a page that
+      // remounts the map often reaches the browser's limit of about sixteen.
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };
