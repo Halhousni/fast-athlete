@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 
-VERSION = '0.09'
+VERSION = '0.10'
 
 # 0.01  one file, one transform per channel, a PIN, a traffic light
 # 0.02  the paper's measure, accounts, four chapters, the etched dial
@@ -24,6 +24,7 @@ VERSION = '0.09'
 # 0.07  the body card follows its container, names what it colours, and opens on the worse side
 # 0.08  the body card stays inside the home layout, and frees its scene when it leaves
 # 0.09  a database written before the engine column can save a check again
+# 0.10  infinite samples count as gaps, a time axis is never a muscle, and named muscles can be unticked
 
 
 def build_id() -> str:

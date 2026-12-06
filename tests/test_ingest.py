@@ -203,3 +203,25 @@ def test_column_names_that_collide_after_stripping():
     got = ingest.load(csv_bytes(frame), 'rec.csv')
     names = [c['name'] for c in got.channels]
     assert len(names) == len(set(names)), names
+
+
+def test_an_infinite_sample_is_a_gap_not_clean_data():
+    frame = emg_frame(1000.0).drop(columns=['Time'])
+    frame.loc[100, 'VL'] = np.inf
+    frame.loc[200, 'VM'] = -np.inf
+    got = ingest.load(csv_bytes(frame), 'rec.csv', 1000.0)
+    for channel in got.channels:
+        assert channel['drop_reason'] is None
+        assert np.isfinite(channel['data']).all()
+
+
+def test_a_matlab_row_vector_time_axis_is_not_a_muscle_when_the_rate_is_given():
+    fs, n = 1000.0, 5000
+    rng = np.random.RandomState(0)
+    buf = io.BytesIO()
+    scipy.io.savemat(buf, {'t': (np.arange(n) / fs).reshape(1, -1),
+                           'VL': rng.randn(1, n)})
+    for given in (None, fs):
+        got = ingest.load(buf.getvalue(), 'rec.mat', given)
+        assert [c['name'] for c in got.channels] == ['VL_1']
+        assert got.fs == pytest.approx(fs, rel=0.01)

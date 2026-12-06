@@ -308,11 +308,14 @@ def _from_mat(content: bytes) -> tuple[pd.DataFrame, float | None, list[str]]:
 
 def _clean_series(s: pd.Series, fs: float | None) -> tuple[np.ndarray, str | None]:
     """Interpolate short gaps; return the data and a drop reason if unusable."""
-    arr = pd.to_numeric(s, errors='coerce').to_numpy(dtype=float)
+    arr = pd.to_numeric(s, errors='coerce').to_numpy(dtype=float, copy=True)
     missing = ~np.isfinite(arr)
     n_missing = int(missing.sum())
     if n_missing == 0:
         return arr, None
+    # An infinite sample is a gap like any other. Left in place, interpolation
+    # skips it and the channel reaches the engine looking clean.
+    arr[missing] = np.nan
 
     fraction = n_missing / len(arr)
     max_gap = 1
@@ -414,13 +417,14 @@ def load(content: bytes, filename: str, fs: float | None = None) -> Ingest:
     if df.empty or len(df) < 10:
         raise IngestError('The file holds fewer than ten rows of data')
 
-    if fs is None:
-        fs, time_col = _fs_from_time_column(df)
-        if fs is not None:
-            fs_source = 'time-column'
-            notes.append(f'Read {fs:.0f} Hz from the "{time_col}" column')
-    else:
-        time_col = None
+    # The time column is looked for even when the rate is already known, so a
+    # ramp with an unexpected name ('t_1' from a MATLAB row vector) is not offered
+    # as a muscle. Only an unknown rate is taken from it.
+    time_fs, time_col = _fs_from_time_column(df)
+    if fs is None and time_fs is not None:
+        fs, fs_source = time_fs, 'time-column'
+        notes.append(f'Read {fs:.0f} Hz from the "{time_col}" column')
+    if time_col is None:
         for col in df.columns:
             if TIME_NAMES.match(_col_base(col)):
                 time_col = col

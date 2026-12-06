@@ -53,7 +53,7 @@ Without Docker, with Python 3.12 and `pytest`:
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r app/requirements.txt pytest
+pip install -r app/requirements.txt pytest httpx2
 
 cd app
 FAST_DATA_DIR=/tmp/fast-data python3 -m uvicorn app:app --port 8501
