@@ -136,6 +136,7 @@
 
   function describe() {
     if (!state.open) return null;
+    if (state.demoTimer) return 'Demo signal. No sensor is connected.';
     var seen = sensorsSeenRecently();
     if (!seen.length) return 'Connected. Waiting for the sensor to send data…';
     var parts = seen.map(function (s) {
