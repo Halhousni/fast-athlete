@@ -206,6 +206,7 @@ async function uploadFile(file, rate) {
     setStage('file');
     renderFile();
   } catch (error) {
+    state.samplePending = false;
     setStage('idle');
     toast(error.message);
   }
@@ -259,7 +260,7 @@ function renderMuscleChoices() {
   const others = up.muscles.filter((m) => !m.recognised);
 
   for (const muscle of recognised) {
-    grid.append(choiceFor(muscle, muscle.id, muscle.name, muscle.desc));
+    grid.append(choiceFor(muscle, muscle.column, muscle.name, muscle.desc));
   }
   const otherBox = clear($('#other-channels'));
   if (others.length) {
@@ -339,6 +340,7 @@ async function analyse() {
     setStage('file');
     if (error.status === 404) {
       toast('The upload expired. Choose the file again.');
+      state.samplePending = false;
       setStage('idle');
     } else {
       toast(error.message);
@@ -885,7 +887,7 @@ async function saveIfPossible() {
     state.history.unshift({
       id: `local-${Date.now()}`,
       ts: new Date().toISOString(),
-      status: state.analysis.results ? (Object.values(state.analysis.results)[0] || {}).status : null,
+      status: Object.values(results)[0]?.status ?? null,
       results,
     });
     state.historyAt = Date.now();
@@ -2313,6 +2315,7 @@ async function loadHistory() {
     state.historyAt = Date.now();
     renderHistory();
   } catch (error) {
+    if (!state.profile) return;
     clear(box).append(el('div', { class: 'card empty', text: error.message }));
   }
 }
